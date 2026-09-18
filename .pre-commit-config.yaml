@@ -1,0 +1,30 @@
+default_install_hook_types: [pre-commit, pre-push]
+repos:
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: ruff check
+        entry: env UV_CACHE_DIR=/tmp/uv-cache uv run --group dev ruff check
+        language: system
+        files: \.pyi?$
+        types_or: [python, pyi]
+      - id: ruff-format
+        name: ruff format
+        entry: env UV_CACHE_DIR=/tmp/uv-cache uv run --group dev ruff format --check
+        language: system
+        files: \.pyi?$
+        types_or: [python, pyi]
+      - id: mypy
+        name: mypy
+        entry: env UV_CACHE_DIR=/tmp/uv-cache uv run --all-groups --all-extras mypy src/synthic
+        language: system
+        files: \.pyi?$
+        pass_filenames: false
+        stages: [pre-push]
+      - id: pyscn
+        name: pyscn check
+        entry: env UV_CACHE_DIR=/tmp/uv-cache uvx pyscn@latest check --select deadcode,deps src/synthic
+        language: system
+        files: ^src/synthic/.*\.py$
+        pass_filenames: false
+        stages: [pre-push]

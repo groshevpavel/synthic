@@ -45,6 +45,36 @@ gen = UserGen(how_many=1000, session=session)
 gen.save(session, strategy="bulk")
 ```
 
+## Тесты
+
+Одна команда гоняет **unit и integration** (`tests/unit` + `tests/integration`):
+
+```bash
+uv sync --all-extras --group dev
+uv run --all-extras --group dev pytest tests
+```
+
+Integration-тесты берут Postgres через **hybrid**-фикстуру (`tests/integration/conftest.py`):
+
+- Если `DATABASE_URL` **не задан**, pytest поднимает PostGIS через [testcontainers](https://testcontainers.com/) (нужен Docker) и гасит контейнер в конце сессии.
+- Если `DATABASE_URL` **задан**, тесты ходят в этот инстанс — docker-compose, CI-сервис или локальная БД. Второй контейнер не стартует.
+
+```bash
+# по умолчанию: testcontainers
+uv run --all-extras --group dev pytest tests
+
+# переиспользовать compose Postgres на порту 5433
+make docker-up
+DATABASE_URL=postgresql://synthic_test:synthic_test@localhost:5433/synthic_test \
+  uv run --all-extras --group dev pytest tests
+```
+
+`tests/unit` не запрашивает фикстуры engine/session, поэтому прогон только unit Docker не трогает:
+
+```bash
+uv run --group dev pytest tests/unit
+```
+
 ## Лицензия
 
 MIT License - см. файл [LICENSE](LICENSE).

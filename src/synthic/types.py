@@ -1,7 +1,8 @@
 """Core types and protocols."""
+
 from __future__ import annotations
 
-from typing import Any, Dict, Optional, Union, TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, Union
 
 if TYPE_CHECKING:
     from .refrigerator import Refrigerator
@@ -14,13 +15,13 @@ class GenerationContext:
 
     def __init__(
         self,
-        session: Optional[SessionType] = None,
-        faker: Optional[Any] = None,
-        random_state: Optional[Any] = None,
-        generated_values: Optional[Dict[str, Any]] = None,
+        session: SessionType | None = None,
+        faker: Any = None,
+        random_state: Any = None,
+        generated_values: dict[str, Any] | None = None,
     ) -> None:
         self.session = session
         self.faker = faker
         self.random_state = random_state
         self.generated_values = generated_values or {}
-        self.refrigerator_cache: Dict[type, Refrigerator] = {}
+        self.refrigerator_cache: dict[type[Any], Refrigerator] = {}

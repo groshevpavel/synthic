@@ -1,18 +1,18 @@
 .PHONY: install test lint format clean docker-test docker-up docker-down
 
 install:
-	pip install -e ".[postgres,dev]"
+	uv sync --all-extras --group dev
 
 test:
-	pytest -v --cov=synthic --cov-report=term-missing
+	uv run --all-extras --group dev pytest -v
 
 lint:
-	ruff check src tests
-	mypy src
+	uv run --group dev ruff check src tests
+	uv run --all-groups --all-extras mypy src/synthic
 
 format:
-	ruff format src tests
-	ruff check --fix src tests
+	uv run --group dev ruff format src tests
+	uv run --group dev ruff check --fix src tests
 
 clean:
 	rm -rf .pytest_cache .coverage htmlcov dist build *.egg-info

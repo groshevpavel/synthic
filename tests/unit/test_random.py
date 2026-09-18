@@ -1,5 +1,7 @@
 """Tests for thread-safe random."""
+
 import threading
+
 from synthic.random import ThreadSafeRandom
 
 
@@ -41,3 +43,9 @@ class TestThreadSafeRandom:
 
         assert rng1.randint(1, 100) == rng2.randint(1, 100)
         assert rng1.random() == rng2.random()
+
+    def test_shuffle(self):
+        rng = ThreadSafeRandom(seed=42)
+        values = [1, 2, 3, 4, 5]
+        rng.shuffle(values)
+        assert sorted(values) == [1, 2, 3, 4, 5]

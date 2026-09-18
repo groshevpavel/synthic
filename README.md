@@ -77,16 +77,32 @@ The library uses **Strategy Pattern** to reduce cognitive complexity:
 
 ## Testing
 
-Run tests with PostgreSQL in Docker:
+One command runs **unit and integration** tests (`tests/unit` + `tests/integration`):
 
 ```bash
-docker-compose up --build test
+uv sync --all-extras --group dev
+uv run --all-extras --group dev pytest tests
 ```
 
-Or locally with pytest:
+Integration tests use a **hybrid** database fixture (`tests/integration/conftest.py`):
+
+- If `DATABASE_URL` is **unset**, pytest starts PostGIS via [testcontainers](https://testcontainers.com/) (Docker required) and tears it down at the end of the session.
+- If `DATABASE_URL` is **set**, tests connect to that instance — docker-compose, a CI Postgres service, or a local database. No extra container.
 
 ```bash
-pytest --cov=synthic --cov-report=term-missing
+# default: testcontainers
+uv run --all-extras --group dev pytest tests
+
+# reuse compose Postgres on port 5433
+make docker-up
+DATABASE_URL=postgresql://synthic_test:synthic_test@localhost:5433/synthic_test \
+  uv run --all-extras --group dev pytest tests
+```
+
+`tests/unit` never requests the engine/session fixtures, so a unit-only run does not start Docker:
+
+```bash
+uv run --group dev pytest tests/unit
 ```
 
 ## License

@@ -1,7 +1,8 @@
 """Thread-safe random number generation."""
+
 import random
 import threading
-from typing import List, Optional, TypeVar
+from typing import Optional, TypeVar
 
 T = TypeVar("T")
 
@@ -15,18 +16,21 @@ class ThreadSafeRandom:
 
     def _get_rng(self) -> random.Random:
         """Get or create thread-local RNG."""
-        if not hasattr(self._local, "rng"):
-            thread_seed = self._seed
-            if thread_seed is not None:
-                thread_seed += threading.get_ident()
-            self._local.rng = random.Random(thread_seed)
-        return self._local.rng
+        rng = getattr(self._local, "rng", None)
+        if isinstance(rng, random.Random):
+            return rng
+        thread_seed = self._seed
+        if thread_seed is not None:
+            thread_seed += threading.get_ident()
+        created = random.Random(thread_seed)
+        self._local.rng = created
+        return created
 
-    def choice(self, seq: List[T]) -> T:
+    def choice(self, seq: list[T]) -> T:
         """Choose random element."""
         return self._get_rng().choice(seq)
 
-    def sample(self, population: List[T], k: int) -> List[T]:
+    def sample(self, population: list[T], k: int) -> list[T]:
         """Sample k unique elements."""
         return self._get_rng().sample(population, k)
 
@@ -38,6 +42,6 @@ class ThreadSafeRandom:
         """Random float in [0, 1)."""
         return self._get_rng().random()
 
-    def shuffle(self, x: List[T]) -> None:
+    def shuffle(self, x: list[T]) -> None:
         """Shuffle list in place."""
         self._get_rng().shuffle(x)

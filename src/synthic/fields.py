@@ -1,50 +1,55 @@
 """Field metadata and decorators."""
+
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List, Optional, Tuple, Type, Union
+from dataclasses import dataclass, replace
+from dataclasses import field as dc_field
+from typing import Any, Callable
 
-from .markers import FieldMode, NULL
+from .markers import NULL, FieldMode
 
 
 @dataclass(frozen=True)
 class FieldMeta:
     """Immutable field metadata."""
+
     name: str = ""
-    python_type: Type[Any] = Any
+    python_type: type[Any] = Any
     mode: FieldMode = FieldMode.DEFAULT
-    provider: Optional[str] = None
+    provider: str | None = None
     unique: bool = False
     nullable: bool = False
-    depends_on: Tuple[str, ...] = field(default_factory=tuple)
-    source: Optional[Type[Any]] = None
-    callable_fn: Optional[Callable[..., Any]] = None
+    depends_on: tuple[str, ...] = dc_field(default_factory=tuple)
+    source: type[Any] | None = None
+    callable_fn: Callable[..., Any] | None = None
     static_value: Any = NULL
-    locale: Optional[str] = None
+    locale: str | None = None
     null_probability: float = 0.0
-    geo_type: Optional[str] = None
-    json_schema: Optional[Dict[str, Any]] = None
+    geo_type: str | None = None
+    json_schema: dict[str, Any] | None = None
 
 
 def field(
-    provider: Optional[str] = None,
+    provider: str | None = None,
     *,
     unique: bool = False,
-    source: Optional[Type[Any]] = None,
-    depends_on: Optional[List[str]] = None,
-    locale: Optional[str] = None,
+    source: type[Any] | None = None,
+    depends_on: list[str] | None = None,
+    locale: str | None = None,
     nullable: bool = False,
     null_probability: float = 0.0,
-    geo_type: Optional[str] = None,
-    json_schema: Optional[Dict[str, Any]] = None,
+    geo_type: str | None = None,
+    json_schema: dict[str, Any] | None = None,
 ) -> Callable[..., Any]:
     """Decorator for generator fields."""
+
     def decorator(fn_or_type: Any) -> Any:
         is_callable = callable(fn_or_type) and not isinstance(fn_or_type, type)
 
         meta = FieldMeta(
             name=fn_or_type.__name__ if is_callable else "",
             python_type=fn_or_type.__annotations__.get("return", str) if is_callable else fn_or_type,
+            mode=FieldMode.FAKER if provider is not None else FieldMode.DEFAULT,
             provider=provider,
             unique=unique,
             source=source,
@@ -67,10 +72,14 @@ def field(
 
 def self_reference(null_probability: float = 0.3) -> Callable[[Any], Any]:
     """Decorator for self-referencing fields."""
+
     def decorator(fn: Any) -> Any:
-        if not hasattr(fn, "__synthic_field__"):
-            fn.__synthic_field__ = FieldMeta(name=fn.__name__)
-        fn.__synthic_field__.mode = FieldMode.SELF_REF
-        fn.__synthic_field__.null_probability = null_probability
+        meta = fn.__synthic_field__ if hasattr(fn, "__synthic_field__") else FieldMeta(name=fn.__name__)
+        fn.__synthic_field__ = replace(
+            meta,
+            mode=FieldMode.SELF_REF,
+            null_probability=null_probability,
+        )
         return fn
+
     return decorator

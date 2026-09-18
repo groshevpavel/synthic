@@ -1,14 +1,26 @@
 """Tests for generation strategies."""
-import pytest
+
+from enum import Enum
 from unittest.mock import Mock
-from synthic.strategies import (
-    StrategyRegistry,
-    NullStrategy,
-    FakerStrategy,
-    BasicTypeStrategy,
-)
+
+import pytest
+from faker.exceptions import UniquenessException
+from sqlalchemy.types import Enum as SQLEnum
+
+from synthic.exceptions import SynticError
 from synthic.fields import FieldMeta
-from synthic.markers import FieldMode, NULL
+from synthic.markers import NULL, FieldMode
+from synthic.strategies import (
+    BasicTypeStrategy,
+    CallableStrategy,
+    EnumStrategy,
+    FakerStrategy,
+    NullStrategy,
+    RefrigeratorStrategy,
+    SelfReferenceStrategy,
+    StaticStrategy,
+    StrategyRegistry,
+)
 
 
 class TestNullStrategy:
@@ -19,7 +31,7 @@ class TestNullStrategy:
 
     def test_supports_null_static(self):
         strategy = NullStrategy()
-        meta = FieldMeta(name="test", static_value=NULL)
+        meta = FieldMeta(name="test", mode=FieldMode.NULL, static_value=NULL)
         assert strategy.supports(meta, None) is True
 
     def test_generate_returns_none(self):
@@ -44,6 +56,123 @@ class TestFakerStrategy:
         result = strategy.generate(meta, None, context)
         assert result == "John Doe"
 
+    def test_generate_with_locale_builds_faker(self):
+        strategy = FakerStrategy()
+        meta = FieldMeta(name="test", mode=FieldMode.FAKER, provider="name", locale="en_US")
+        value = strategy.generate(meta, None, Mock())
+        assert isinstance(value, str)
+        assert value
+
+    def test_generate_requires_provider(self):
+        strategy = FakerStrategy()
+        meta = FieldMeta(name="test", mode=FieldMode.FAKER, provider=None)
+        with pytest.raises(SynticError):
+            strategy.generate(meta, None, Mock())
+
+    def test_generate_unique_fallback(self):
+        strategy = FakerStrategy()
+        meta = FieldMeta(name="test", mode=FieldMode.FAKER, provider="name", unique=True)
+        context = Mock()
+        context.faker = Mock()
+        context.faker.name.return_value = "Jane"
+        context.faker.unique.name.side_effect = UniquenessException()
+        context.faker.random_int.return_value = 7
+
+        assert strategy.generate(meta, None, context) == "Jane_7"
+
+
+class TestStaticAndCallable:
+    def test_static_generate(self):
+        strategy = StaticStrategy()
+        meta = FieldMeta(name="test", static_value="fixed")
+        assert strategy.supports(meta, None) is True
+        assert strategy.generate(meta, None, Mock()) == "fixed"
+
+    def test_callable_generate(self):
+        strategy = CallableStrategy()
+        meta = FieldMeta(name="test", mode=FieldMode.CALLABLE, callable_fn=lambda ctx: "from-fn")
+        assert strategy.supports(meta, None) is True
+        assert strategy.generate(meta, None, Mock()) == "from-fn"
+
+    def test_callable_requires_fn(self):
+        strategy = CallableStrategy()
+        meta = FieldMeta(name="test", mode=FieldMode.CALLABLE, callable_fn=None)
+        with pytest.raises(SynticError):
+            strategy.generate(meta, None, Mock())
+
+
+class TestEnumAndBasic:
+    def test_enum_generate(self):
+        class Color(Enum):
+            RED = "red"
+
+        strategy = EnumStrategy()
+        column = Mock()
+        column.type = SQLEnum(Color)
+        column.type.enums = ["red"]
+        context = Mock()
+        context.random_state.choice.return_value = "red"
+        assert strategy.supports(FieldMeta(name="c"), column) is True
+        assert strategy.generate(FieldMeta(name="c"), column, context) == "red"
+
+    def test_enum_without_column(self):
+        strategy = EnumStrategy()
+        assert strategy.supports(FieldMeta(name="c"), None) is False
+        assert strategy.generate(FieldMeta(name="c"), None, Mock()) is None
+
+    def test_basic_types(self):
+        strategy = BasicTypeStrategy()
+        context = Mock()
+        context.faker.pystr.return_value = "abcde"
+        context.random_state.randint.return_value = 9
+        context.random_state.random.return_value = 0.25
+
+        assert strategy.generate(FieldMeta(name="s", python_type=str), None, context) == "abcde"
+        assert strategy.generate(FieldMeta(name="i", python_type=int), None, context) == 9
+        assert strategy.generate(FieldMeta(name="f", python_type=float), None, context) == 250.0
+        assert strategy.generate(FieldMeta(name="b", python_type=bool), None, context) is False
+        assert strategy.generate(FieldMeta(name="x", python_type=object), None, context) is NULL
+
+
+class TestSelfReferenceStrategy:
+    def test_returns_previous_key(self):
+        strategy = SelfReferenceStrategy()
+        meta = FieldMeta(name="parent_id", mode=FieldMode.SELF_REF, null_probability=0.0)
+        context = Mock()
+        context.generated_values = {"parent_id": [10, 20]}
+        assert strategy.generate(meta, None, context) in {10, 20}
+
+    def test_returns_null_when_probability_is_one(self):
+        strategy = SelfReferenceStrategy()
+        meta = FieldMeta(name="parent_id", mode=FieldMode.SELF_REF, null_probability=1.0)
+        assert strategy.generate(meta, None, Mock()) is NULL
+
+
+class TestRefrigeratorStrategy:
+    def test_generate_loads_source(self):
+        strategy = RefrigeratorStrategy()
+        source = Mock()
+        ref = Mock()
+        ref.get_value.return_value = 42
+        source.return_value = ref
+        meta = FieldMeta(name="user_id", mode=FieldMode.REFRIGERATOR, source=source)
+        context = Mock()
+        context.refrigerator_cache = {}
+        context.session = Mock()
+
+        assert strategy.generate(meta, None, context) == 42
+        source.assert_called_once()
+        ref.load.assert_called_once()
+        ref.get_value.assert_called_once_with("user_id")
+        assert strategy.generate(meta, None, context) == 42
+        source.assert_called_once()
+
+    def test_generate_requires_source(self):
+        strategy = RefrigeratorStrategy()
+        meta = FieldMeta(name="user_id", mode=FieldMode.REFRIGERATOR, source=None)
+        with pytest.raises(SynticError):
+            strategy.generate(meta, None, Mock())
+
 
 class TestStrategyRegistry:
     def test_get_strategy_returns_strategy(self):
@@ -59,3 +188,9 @@ class TestStrategyRegistry:
 
         strategy = registry.get_strategy(meta, None)
         assert isinstance(strategy, BasicTypeStrategy)
+
+    def test_get_strategy_raises_when_empty(self):
+        registry = StrategyRegistry()
+        registry._strategies = []
+        with pytest.raises(SynticError, match="No strategy"):
+            registry.get_strategy(FieldMeta(name="x"), None)

@@ -1,10 +1,10 @@
 """Synthic - Synthetic Data Generator for PostgreSQL."""
 
+from .exceptions import SynticDependencyError, SynticError, SynticExhaustedError
+from .fields import FieldMeta, field, self_reference
 from .generator import Generator
-from .refrigerator import Refrigerator
-from .fields import field, self_reference, FieldMeta
 from .markers import NULL, FieldMode
-from .exceptions import SynticError, SynticExhaustedError, SynticDependencyError
+from .refrigerator import Refrigerator
 
 __version__ = "0.1.0"
 __all__ = [

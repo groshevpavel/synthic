@@ -1,6 +1,6 @@
 """Tests for field decorators and metadata."""
-import pytest
-from synthic import field, self_reference, FieldMeta, FieldMode, NULL
+
+from synthic import NULL, FieldMode, field, self_reference
 
 
 class TestFieldDecorator:
@@ -21,6 +21,12 @@ class TestFieldDecorator:
 
         meta = email.__synthic_field__
         assert meta.unique is True
+
+    def test_field_applied_to_type_returns_meta(self):
+        meta = field(provider="name")(str)
+        assert meta.provider == "name"
+        assert meta.mode == FieldMode.FAKER
+        assert meta.python_type is str
 
     def test_field_with_depends_on(self):
         @field(depends_on=["first_name", "last_name"])
@@ -51,5 +57,6 @@ class TestNullMarker:
 
     def test_null_copy(self):
         import copy
+
         assert copy.copy(NULL) is NULL
         assert copy.deepcopy(NULL) is NULL

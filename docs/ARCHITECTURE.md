@@ -28,7 +28,10 @@ D1–D7 — только через [CHALLENGE] с явным одобрение
 - hatchling, src-layout, uv.lock; dev-зависимости в `[dependency-groups]`
   (PEP 735); extras: `postgres` (psycopg2-binary, geoalchemy2, shapely),
   `async` (asyncpg).
-- Integration-тесты: PostgreSQL/PostGIS в docker-compose (порт 5433).
+- Integration-тесты: **hybrid** — testcontainers PostGIS по умолчанию;
+  `DATABASE_URL` переключает на docker-compose / CI / локальный инстанс
+  (фикстура `tests/integration/conftest.py`). Unit Docker не стартует.
+  Один прогон: `pytest tests/`.
 
 ## Карта модулей (целевая)
 

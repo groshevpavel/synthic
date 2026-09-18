@@ -1,24 +1,21 @@
 """Main generator class with topological sorting."""
+
 from __future__ import annotations
 
 import logging
+from collections.abc import Generator as TypingGenerator
 from graphlib import TopologicalSorter
 from typing import (
     Any,
-    Dict,
-    Generator as TypingGenerator,
-    List,
-    Optional,
-    Type,
     get_type_hints,
 )
 
-from sqlalchemy import Column, inspect
+from sqlalchemy import Column
 from sqlalchemy.orm import Session
 
-from .exceptions import SynticError, SynticExhaustedError, SynticDependencyError
-from .fields import FieldMeta, FieldMode
-from .markers import NULL
+from .exceptions import SynticDependencyError, SynticError, SynticExhaustedError
+from .fields import FieldMeta
+from .markers import NULL, FieldMode
 from .random import ThreadSafeRandom
 from .refrigerator import Refrigerator
 from .strategies import StrategyRegistry
@@ -30,14 +27,14 @@ logger = logging.getLogger(__name__)
 class Generator:
     """Synthetic data generator with dependency resolution."""
 
-    __model__: Optional[Type[Any]] = None
+    __model__: type[Any] | None = None
 
     def __init__(
         self,
         how_many: int = 10,
-        session: Optional[Any] = None,
-        faker: Optional[Any] = None,
-        seed: Optional[int] = None,
+        session: Any | None = None,
+        faker: Any | None = None,
+        seed: int | None = None,
         dry_run: bool = False,
     ) -> None:
         self._how_many = how_many
@@ -48,30 +45,31 @@ class Generator:
         self._rng = ThreadSafeRandom(seed)
 
         from faker import Faker
+
         self._faker = faker or Faker()
         if seed:
             self._faker.seed_instance(seed)
 
-        self._values: Dict[str, Any] = {}
-        self._fields_meta: Optional[Dict[str, FieldMeta]] = None
-        self._generation_order: Optional[List[str]] = None
+        self._values: dict[str, Any] = {}
+        self._fields_meta: dict[str, FieldMeta] | None = None
+        self._generation_order: list[str] | None = None
         self._strategy_registry = StrategyRegistry()
-        self._context: Optional[GenerationContext] = None
-        self._generated_keys: Dict[str, List[Any]] = {}
+        self._context: GenerationContext | None = None
+        self._generated_keys: dict[str, list[Any]] = {}
 
-    def __enter__(self) -> "Generator":
+    def __enter__(self) -> Generator:
         return self
 
     def __exit__(self, *args: Any) -> None:
         """Cleanup resources."""
         pass
 
-    def _get_fields_meta(self) -> Dict[str, FieldMeta]:
+    def _get_fields_meta(self) -> dict[str, FieldMeta]:
         """Extract and sort field metadata."""
         if self._fields_meta is not None:
             return self._fields_meta
 
-        meta: Dict[str, FieldMeta] = {}
+        meta: dict[str, FieldMeta] = {}
         cls = self.__class__
         hints = get_type_hints(cls)
 
@@ -94,16 +92,17 @@ class Generator:
                 continue
 
             attr = getattr(cls, name, None)
-            if hasattr(attr, "__synthic_field__"):
+            if attr is not None and hasattr(attr, "__synthic_field__"):
                 field_meta = attr.__synthic_field__
                 from dataclasses import replace
+
                 meta[name] = replace(field_meta, name=name)
 
         self._sort_fields(meta)
         self._fields_meta = meta
         return meta
 
-    def _sort_fields(self, meta: Dict[str, FieldMeta]) -> None:
+    def _sort_fields(self, meta: dict[str, FieldMeta]) -> None:
         """Topological sort of fields based on dependencies."""
         graph = {name: set(field.depends_on) for name, field in meta.items()}
 
@@ -119,7 +118,7 @@ class Generator:
 
         self._generation_order = sorted_names
 
-    def _get_model_columns(self) -> Dict[str, Column[Any]]:
+    def _get_model_columns(self) -> dict[str, Column[Any]]:
         """Get SQLAlchemy model columns."""
         if self.__model__ is None:
             raise SynticError("__model__ not defined")
@@ -137,7 +136,7 @@ class Generator:
             )
         return self._context
 
-    def _generate_field(self, name: str, meta: FieldMeta, column: Optional[Column[Any]]) -> Any:
+    def _generate_field(self, name: str, meta: FieldMeta, column: Column[Any] | None) -> Any:
         """Generate single field value using appropriate strategy."""
         context = self._ensure_context()
         strategy = self._strategy_registry.get_strategy(meta, column)
@@ -149,7 +148,7 @@ class Generator:
             logger.error(f"Error generating field {name}: {e}")
             raise
 
-    def generate_row(self) -> Dict[str, Any]:
+    def generate_row(self) -> dict[str, Any]:
         """Generate a single row with dependency resolution."""
         self._values = {}
         meta = self._get_fields_meta()
@@ -164,6 +163,7 @@ class Generator:
 
             if not column.nullable and field_meta.nullable:
                 from dataclasses import replace
+
                 field_meta = replace(field_meta, nullable=False)
 
             value = self._generate_field(name, field_meta, column)
@@ -204,10 +204,7 @@ class Generator:
 
         return self.__model__(**clean_data)
 
-    def yield_models(
-        self, 
-        count: Optional[int] = None
-    ) -> TypingGenerator[Any, None, None]:
+    def yield_models(self, count: int | None = None) -> TypingGenerator[Any, None, None]:
         """Lazy generator of models."""
         count = count or self._how_many
         for i in range(count):
@@ -220,7 +217,7 @@ class Generator:
     def save(
         self,
         session: Session,
-        count: Optional[int] = None,
+        count: int | None = None,
         strategy: str = "orm",
         batch_size: int = 1000,
         dry_run: bool = False,
@@ -242,25 +239,30 @@ class Generator:
         else:
             raise SynticError(f"Unknown strategy: {strategy}")
 
-    def _save_orm(self, session: Session, count: Optional[int]) -> None:
+    def _save_orm(self, session: Session, count: int | None) -> None:
         """Standard ORM insert."""
         for model in self.yield_models(count):
             session.add(model)
         session.commit()
 
-    def _save_bulk(self, session: Session, count: Optional[int], batch_size: int) -> None:
+    def _save_bulk(self, session: Session, count: int | None, batch_size: int) -> None:
         """Bulk insert using SQLAlchemy Core."""
         from sqlalchemy import insert
 
         count = count or self._how_many
-        table = self.__model__.__table__
-        batch: List[Dict[str, Any]] = []
+        model_cls = self.__model__
+        if model_cls is None:
+            raise SynticError("__model__ not defined")
+        table = model_cls.__table__
+        batch: list[dict[str, Any]] = []
 
         for i, model in enumerate(self.yield_models(count), 1):
             row = {
-                col.name: getattr(model, col.name) 
-                for col in table.columns 
+                col.name: value
+                for col in table.columns
                 if hasattr(model, col.name)
+                for value in (getattr(model, col.name),)
+                if not (value is None and bool(getattr(col, "primary_key", False)))
             }
             batch.append(row)
 
@@ -274,45 +276,51 @@ class Generator:
             session.execute(insert(table), batch)
             session.commit()
 
-    def _save_copy(self, session: Session, count: Optional[int], batch_size: int) -> None:
+    def _save_copy(self, session: Session, count: int | None, batch_size: int) -> None:
         """PostgreSQL COPY protocol."""
         import io
 
         count = count or self._how_many
-        table = self.__model__.__table__
-        columns = [col.name for col in table.columns]
+        model_cls = self.__model__
+        if model_cls is None:
+            raise SynticError("__model__ not defined")
+        table = model_cls.__table__
+        generated = set(self._get_fields_meta())
+        columns = [col.name for col in table.columns if col.name in generated or not col.primary_key]
 
         conn = session.connection()
         raw_conn = conn.engine.raw_connection()
+        cursor = raw_conn.cursor()
 
         try:
-            with raw_conn.cursor() as cursor:
-                buffer = io.StringIO()
+            buffer = io.StringIO()
 
-                for i, model in enumerate(self.yield_models(count), 1):
-                    row = []
-                    for col in columns:
-                        val = getattr(model, col, None)
-                        if val is None or val is NULL:
-                            row.append("\\N")
-                        elif isinstance(val, (dict, list)):
-                            import json
-                            row.append(json.dumps(val))
-                        else:
-                            row.append(str(val))
+            for i, model in enumerate(self.yield_models(count), 1):
+                row = []
+                for col in columns:
+                    val = getattr(model, col, None)
+                    if val is None or val is NULL:
+                        row.append("\\N")
+                    elif isinstance(val, (dict, list)):
+                        import json
 
-                    buffer.write("\\t".join(row) + "\\n")
+                        row.append(json.dumps(val))
+                    else:
+                        row.append(str(val))
 
-                    if i % batch_size == 0:
-                        buffer.seek(0)
-                        cursor.copy_from(buffer, table.name, columns=columns, null="\\N")
-                        raw_conn.commit()
-                        logger.info(f"COPY {i}/{count}")
-                        buffer = io.StringIO()
+                buffer.write("\t".join(row) + "\n")
 
-                if buffer.tell() > 0:
+                if i % batch_size == 0:
                     buffer.seek(0)
                     cursor.copy_from(buffer, table.name, columns=columns, null="\\N")
                     raw_conn.commit()
+                    logger.info(f"COPY {i}/{count}")
+                    buffer = io.StringIO()
+
+            if buffer.tell() > 0:
+                buffer.seek(0)
+                cursor.copy_from(buffer, table.name, columns=columns, null="\\N")
+                raw_conn.commit()
         finally:
+            cursor.close()
             raw_conn.close()

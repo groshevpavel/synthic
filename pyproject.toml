@@ -35,12 +35,16 @@ dependencies = [
 [project.optional-dependencies]
 postgres = ["psycopg2-binary>=2.9.0", "geoalchemy2>=0.14.0", "shapely>=2.0.0"]
 async = ["sqlalchemy[asyncio]>=1.4.0", "asyncpg>=0.28.0"]
+
+[dependency-groups]
 dev = [
     "pytest>=7.0.0",
     "pytest-cov>=4.0.0",
     "pytest-asyncio>=0.21.0",
     "mypy>=1.0.0",
     "ruff>=0.1.0",
+    "pre-commit>=3.0.0",
+    "testcontainers>=4.8.0",
 ]
 
 [project.urls]
@@ -51,11 +55,13 @@ Documentation = "https://github.com/synthic-team/synthic#readme"
 [tool.ruff]
 target-version = "py39"
 line-length = 120
+
+[tool.ruff.lint]
 select = ["E", "W", "F", "I", "B", "C4", "UP", "ARG001", "RUF012", "RUF100", "PIE807"]
 ignore = ["E501", "B008", "W191", "B904"]
 
 [tool.mypy]
-python_version = "3.9"
+python_version = "3.10"
 strict = true
 show_error_codes = true
 pretty = true

@@ -1,10 +1,12 @@
 """Special marker values."""
+
 from enum import Enum, auto
-from typing import Any, Dict, Optional
+from typing import Any, Optional
 
 
 class _NullType:
     """Marker for NULL database values."""
+
     _instance: Optional["_NullType"] = None
 
     def __new__(cls) -> "_NullType":
@@ -21,7 +23,7 @@ class _NullType:
     def __copy__(self) -> "_NullType":
         return self
 
-    def __deepcopy__(self, memo: Dict[int, Any]) -> "_NullType":
+    def __deepcopy__(self, memo: dict[int, Any]) -> "_NullType":
         return self
 
 
@@ -30,6 +32,7 @@ NULL = _NullType()
 
 class FieldMode(Enum):
     """Field generation modes."""
+
     DEFAULT = auto()
     FAKER = auto()
     REFRIGERATOR = auto()

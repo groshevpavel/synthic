@@ -1,30 +1,25 @@
 """Data source with streaming and memory modes."""
+
 from __future__ import annotations
 
 import logging
 from collections import deque
 from typing import (
     Any,
-    Deque,
-    Dict,
-    List,
-    Optional,
-    Set,
-    Tuple,
-    Type,
     Union,
+    cast,
     get_type_hints,
 )
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session, scoped_session, InstrumentedAttribute
+from sqlalchemy.orm import InstrumentedAttribute, Session, scoped_session
 from sqlalchemy.sql import Select
 
-from .exceptions import SynticError, SynticRuntimeError, SynticExhaustedError
+from .exceptions import SynticError, SynticExhaustedError, SynticRuntimeError
 from .random import ThreadSafeRandom
 
 logger = logging.getLogger(__name__)
-SessionType = Union[Session, scoped_session]
+SessionType = Union[Session, scoped_session[Any]]
 
 
 class Refrigerator:
@@ -33,11 +28,11 @@ class Refrigerator:
     def __init__(
         self,
         how_many: int = 100,
-        session: Optional[SessionType] = None,
+        session: SessionType | None = None,
         mode: str = "memory",
         batch_size: int = 10000,
-        seed: Optional[int] = None,
-        key_column: Optional[str] = None,
+        seed: int | None = None,
+        key_column: str | None = None,
     ) -> None:
         self._session = session
         self._how_many = how_many
@@ -46,30 +41,30 @@ class Refrigerator:
         self._key_column = key_column
         self._rng = ThreadSafeRandom(seed)
 
-        self._col_indexes: Dict[str, int] = {}
-        self._columns: List[InstrumentedAttribute] = []
-        self._data: List[Tuple[Any, ...]] = []
-        self._available_indices: Set[int] = set()
+        self._col_indexes: dict[str, int] = {}
+        self._columns: list[InstrumentedAttribute[Any]] = []
+        self._data: list[tuple[Any, ...]] = []
+        self._available_indices: set[int] = set()
 
-        self._last_key_value: Optional[Any] = None
+        self._last_key_value: Any | None = None
         self._exhausted: bool = False
-        self._buffer: Deque[Tuple[Any, ...]] = deque()
+        self._buffer: deque[tuple[Any, ...]] = deque()
         self._fetched_count: int = 0
         self._unique_only: bool = False
-        self._unique_keys: Set[Any] = set()
-        self._current: Optional[Tuple[Any, ...]] = None
+        self._unique_keys: set[Any] = set()
+        self._current: tuple[Any, ...] | None = None
 
-    def with_session(self, session: SessionType) -> "Refrigerator":
+    def with_session(self, session: SessionType) -> Refrigerator:
         """Fluent API for session setting."""
         self._session = session
         return self
 
-    def unique_only(self) -> "Refrigerator":
+    def unique_only(self) -> Refrigerator:
         """Enable unique-only mode."""
         self._unique_only = True
         return self
 
-    def _get_columns(self) -> List[InstrumentedAttribute]:
+    def _get_columns(self) -> list[InstrumentedAttribute[Any]]:
         """Extract columns from type hints."""
         if self._columns:
             return self._columns
@@ -91,19 +86,25 @@ class Refrigerator:
         self._columns = columns
         return columns
 
-    def _resolve_column_attr(
-        self, 
-        col_name: str, 
-        hint_type: Any
-    ) -> Optional[InstrumentedAttribute]:
+    def _resolve_column_attr(self, col_name: str, hint_type: Any) -> InstrumentedAttribute[Any] | None:
         """Resolve column attribute from type hint."""
         if hasattr(hint_type, "key") and hasattr(hint_type, "class_"):
-            return hint_type
+            return cast(InstrumentedAttribute[Any], hint_type)
         if hasattr(hint_type, "__table__"):
-            return getattr(hint_type, col_name, None)
+            return cast(InstrumentedAttribute[Any] | None, getattr(hint_type, col_name, None))
         return None
 
-    def _build_base_query(self) -> Select:
+    def _require_key_column(self) -> str:
+        if self._key_column is None:
+            raise SynticError("Key column required for streaming mode")
+        return self._key_column
+
+    def _require_session(self) -> SessionType:
+        if self._session is None:
+            raise SynticRuntimeError("Database session not set")
+        return self._session
+
+    def _build_base_query(self) -> Select[Any]:
         """Build base SQL query."""
         columns = self._get_columns()
         if not columns:
@@ -111,24 +112,23 @@ class Refrigerator:
 
         query = select(*columns)
         if hasattr(self, "__query__"):
-            custom = getattr(self, "__query__")
+            custom = self.__query__
             if callable(custom):
                 query = custom(query)
         return query
 
-    def load(self) -> "Refrigerator":
+    def load(self) -> Refrigerator:
         """Load data based on mode."""
         if self._mode == "memory":
             return self._load_memory()
         return self._load_streaming()
 
-    def _load_memory(self) -> "Refrigerator":
+    def _load_memory(self) -> Refrigerator:
         """Load all data into memory."""
+        session = self._require_session()
         query = self._build_base_query().limit(self._how_many)
-        if self._session is None:
-            raise SynticRuntimeError("Database session not set")
 
-        result = self._session.execute(query)
+        result = session.execute(query)
         rows = result.all() if hasattr(result, "all") else result.fetchall()
         self._data = [tuple(row) for row in rows]
 
@@ -138,14 +138,11 @@ class Refrigerator:
         logger.info(f"Loaded {len(self._data)} records into memory")
         return self
 
-    def _load_streaming(self) -> "Refrigerator":
+    def _load_streaming(self) -> Refrigerator:
         """Initialize streaming with keyset pagination."""
-        if self._session is None:
-            raise SynticRuntimeError("Database session not set")
-
+        self._require_session()
         self._get_columns()
-        if self._key_column is None:
-            raise SynticError("Key column required for streaming mode")
+        self._require_key_column()
 
         self._fetch_streaming_batch()
         logger.info("Streaming mode initialized")
@@ -157,14 +154,15 @@ class Refrigerator:
             return False
 
         query = self._build_base_query()
+        key_column = self._require_key_column()
         if self._last_key_value is not None:
-            key_col = self._columns[self._col_indexes[self._key_column]]
+            key_col = self._columns[self._col_indexes[key_column]]
             query = query.where(key_col > self._last_key_value)
 
-        key_idx = self._col_indexes[self._key_column]
+        key_idx = self._col_indexes[key_column]
         query = query.order_by(self._columns[key_idx]).limit(self._batch_size)
 
-        result = self._session.execute(query)
+        result = self._require_session().execute(query)
         rows = list(result) if hasattr(result, "__iter__") else result.fetchall()
 
         if not rows:
@@ -182,13 +180,13 @@ class Refrigerator:
 
         return True
 
-    def get_next(self) -> Tuple[Any, ...]:
+    def get_next(self) -> tuple[Any, ...]:
         """Get next record."""
         if self._mode == "memory":
             return self._get_next_memory()
         return self._get_next_streaming()
 
-    def _get_next_memory(self) -> Tuple[Any, ...]:
+    def _get_next_memory(self) -> tuple[Any, ...]:
         """Get next from memory."""
         if not self._data:
             raise SynticRuntimeError("Data not loaded")
@@ -204,7 +202,7 @@ class Refrigerator:
 
         return self._current
 
-    def _get_next_streaming(self) -> Tuple[Any, ...]:
+    def _get_next_streaming(self) -> tuple[Any, ...]:
         """Get next from stream."""
         if not self._buffer and not self._exhausted:
             self._fetch_streaming_batch()
@@ -218,7 +216,7 @@ class Refrigerator:
         self._current = self._buffer.popleft()
         return self._current
 
-    def _get_unique_streaming(self) -> Tuple[Any, ...]:
+    def _get_unique_streaming(self) -> tuple[Any, ...]:
         """Get unique record from stream with deduplication."""
         attempts = 0
         max_attempts = 100
@@ -228,7 +226,7 @@ class Refrigerator:
                 break
 
             row = self._buffer.popleft()
-            key_idx = self._col_indexes[self._key_column]
+            key_idx = self._col_indexes[self._require_key_column()]
             key_val = row[key_idx]
 
             if key_val not in self._unique_keys:
@@ -244,14 +242,15 @@ class Refrigerator:
 
     def get_value(self, col_name: str) -> Any:
         """Get column value by name."""
-        if self._current is None:
-            self.get_next()
+        current = self._current
+        if current is None:
+            current = self.get_next()
 
         if col_name not in self._col_indexes:
             available = list(self._col_indexes.keys())
             raise SynticError(f"Unknown column: {col_name}. Available: {available}")
 
-        return self._current[self._col_indexes[col_name]]
+        return current[self._col_indexes[col_name]]
 
     def __getattr__(self, col_name: str) -> Any:
         """Dynamic attribute access."""

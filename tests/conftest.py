@@ -1,13 +1,7 @@
-"""Pytest configuration and fixtures."""
-import os
-import pytest
-from sqlalchemy import create_engine, Column, Integer, String, ForeignKey, Float
-from sqlalchemy.orm import declarative_base, Session
+"""Shared SQLAlchemy models. Live database fixtures live under tests/integration."""
 
-DATABASE_URL = os.getenv(
-    "DATABASE_URL", 
-    "postgresql://synthic_test:synthic_test@localhost:5433/synthic_test"
-)
+from sqlalchemy import Column, Float, ForeignKey, Integer, String
+from sqlalchemy.orm import declarative_base
 
 Base = declarative_base()
 
@@ -30,34 +24,19 @@ class Order(Base):
     description = Column(String)
 
 
-@pytest.fixture(scope="session")
-def engine():
-    """Create database engine."""
-    engine = create_engine(DATABASE_URL)
-    Base.metadata.create_all(engine)
-    yield engine
-    Base.metadata.drop_all(engine)
+class Category(Base):
+    __tablename__ = "test_categories"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String(100))
+    parent_id = Column(Integer, ForeignKey("test_categories.id"), nullable=True)
 
 
-@pytest.fixture
-def session(engine):
-    """Create database session."""
-    connection = engine.connect()
-    transaction = connection.begin()
-    session = Session(bind=connection)
-    yield session
-    session.close()
-    transaction.rollback()
-    connection.close()
+class Product(Base):
+    __tablename__ = "test_products"
 
-
-@pytest.fixture
-def existing_users(session):
-    """Create some existing users for refrigerator tests."""
-    users = [
-        User(name=f"User {i}", email=f"user{i}@test.com", age=20+i)
-        for i in range(10)
-    ]
-    session.add_all(users)
-    session.commit()
-    return users
+    id = Column(Integer, primary_key=True)
+    name = Column(String(100))
+    price = Column(Float)
+    # No FK: generators under test emit random ints for this column.
+    category_id = Column(Integer)
