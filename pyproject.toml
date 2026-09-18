@@ -1,30 +1,88 @@
-[tool.poetry]
-name = "synthic"
-version = "0.1.0"
-description = "Synthetic data generation based on SQLAlchemy models"
-authors = ["Pavel.Groshev <pavluxa@xmail.ru>"]
-readme = "README.md"
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
 
 [project]
-name = "synthic-loguru"
-description = "Synthetic data generation based on SQLAlchemy models"
+name = "synthic"
+version = "0.1.0"
+description = "Synthetic Data Generator for PostgreSQL with streaming and bulk operations"
 readme = "README.md"
+license = "MIT"
 requires-python = ">=3.9"
-keywords = ["synthetic", 'data', 'generation', 'sqlalchemy', 'generate', "model"]
-license = {text = "MIT License"}
-dynamic = ["version"]
+authors = [
+    { name = "Synthic Team", email = "team@synthic.dev" },
+]
+keywords = ["synthetic", "data", "generator", "postgresql", "sqlalchemy", "testing"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Database",
+    "Topic :: Software Development :: Testing",
+]
 
-[tool.poetry.dependencies]
-python = "^3.12"
-sqlalchemy = "^2.0.36"
-faker = "^33.1.0"
-ruff = "^0.8.4"
-mypy = "^1.14.0"
+dependencies = [
+    "sqlalchemy>=1.4.0",
+    "faker>=18.0.0",
+    "typing-extensions>=4.0.0; python_version<'3.11'",
+]
 
+[project.optional-dependencies]
+postgres = ["psycopg2-binary>=2.9.0", "geoalchemy2>=0.14.0", "shapely>=2.0.0"]
+async = ["sqlalchemy[asyncio]>=1.4.0", "asyncpg>=0.28.0"]
+dev = [
+    "pytest>=7.0.0",
+    "pytest-cov>=4.0.0",
+    "pytest-asyncio>=0.21.0",
+    "mypy>=1.0.0",
+    "ruff>=0.1.0",
+]
 
-[build-system]
-requires = ["poetry-core"]
-build-backend = "poetry.core.masonry.api"
+[project.urls]
+Homepage = "https://github.com/synthic-team/synthic"
+Repository = "https://github.com/synthic-team/synthic"
+Documentation = "https://github.com/synthic-team/synthic#readme"
+
+[tool.ruff]
+target-version = "py39"
+line-length = 120
+select = ["E", "W", "F", "I", "B", "C4", "UP", "ARG001", "RUF012", "RUF100", "PIE807"]
+ignore = ["E501", "B008", "W191", "B904"]
 
 [tool.mypy]
+python_version = "3.9"
 strict = true
+show_error_codes = true
+pretty = true
+warn_unreachable = true
+enable_error_code = ["ignore-without-code"]
+warn_return_any = true
+warn_unused_ignores = true
+ignore_missing_imports = true
+exclude = '(^|/)(build|dist|\.venv|venv|\.tox|\.mypy_cache)/'
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
+addopts = "--cov=synthic --cov-report=term-missing --cov-report=html --cov-fail-under=90"
+
+[tool.coverage.run]
+source = ["src/synthic"]
+branch = true
+
+[tool.coverage.report]
+exclude_lines = [
+    "pragma: no cover",
+    "def __repr__",
+    "raise AssertionError",
+    "raise NotImplementedError",
+    "if __name__ == .__main__.:",
+    "if TYPE_CHECKING:",
+]
