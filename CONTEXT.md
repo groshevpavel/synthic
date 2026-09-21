@@ -32,70 +32,65 @@
   - `DATABASE_URL` **есть** → этот URL (compose `:5433`, CI service, локальный инстанс).
 - Не поднимать контейнер из unit-тестов и не делать session-autouse на engine.
 - Compose (`make docker-up`) — опциональный override.
+- Async integration: фикстура `async_session` (URL `postgresql+asyncpg://` из того же `pg_url`).
 
-Агентам: новые integration-тесты берут `session` / `sample_users` из
-`tests/integration/conftest.py`. Не хардкодить localhost:5433. Не дублировать
-подъём БД.
+Агентам: новые integration-тесты берут `session` / `sample_users` /
+`async_session` из `tests/integration/conftest.py`. Не хардкодить localhost:5433.
+Не дублировать подъём БД.
 
 ## Текущая фаза
 
-Фаза 1 (Foundation) — REVIEW, ждёт «коммить» по Planned commit.
-Следующая фаза (2 Writers) — только после OK владельца. CHANGELOG — фаза 5.
+Фаза 2 (Writers) — REVIEW, ждёт «коммить» по Planned commit.
+Следующая фаза (3 Schema + Strategies) — только после OK владельца.
+CHANGELOG — фаза 5.
 
 ## Журнал фаз
 
+### Фаза 2 — 2026-09-21
+
+- Слой `src/synthic/writers/` (orm/bulk/copy + `aio/`). Writer / AsyncWriter —
+  приватные Protocol. В `__all__`: `GenerationResult`, `AsyncGenerator`.
+- `save(..., *, commit=False, checkpoint_every=None) -> GenerationResult`.
+  Без `commit=True` только flush/execute/COPY в транзакции сессии.
+  `checkpoint_every` только вместе с `commit=True` (`SynthicConfigError` иначе).
+- COPY на `session.connection()` (не `engine.raw_connection()`); text-escape
+  `\`, `\t`, `\n`, `\r`; NULL = `\N`.
+- `AsyncGenerator(UserGen(...)).save(async_session: AsyncSession)`. Генерация
+  sync. Async COPY: `SELECT 1` на соединении сессии, затем asyncpg
+  `copy_to_table` (иначе автокоммит вне транзакции SA).
+- Integration: rollback без commit откатывает orm/bulk/COPY (sync+async);
+  `commit=True` видно в новой сессии; dirty COPY + границы батчей.
+- README / README.ru: no-commit политика.
+- Baseline фазы 2: **149 passed**, coverage **96.82%**, ruff=0, mypy strict=0,
+  pre-commit оба stage зелёные.
+- Push не делали.
+
 ### Фаза 1 — 2026-09-21
 
-- `SynthicError` + `SynthicRuntimeError` / `Exhausted` / `Dependency` / `Type` /
-  `Config`. Deprecated `Syntic*` — PEP 562 + `DeprecationWarning` (включая
-  `SynticRuntimeError` → `SynthicRuntimeError`; список алиасов один —
-  `exceptions._ALIAS_TO_CANONICAL`).
-- `core.py` уже не было (фаза 0). Удалён `types.py`; контекст — `context.py`.
-- `RandomSource(seed, worker_id=0)` вместо `ThreadSafeRandom`; не
-  `threading.get_ident()`. `Generator` и `Refrigerator` принимают `worker_id`.
-- `GenerationContext`: `random`, seeded `faker`, `faker_for(locale)` (кэш + тот
-  же seed, включая `0`). `session` пока `Any` — TD-16.
-- `py.typed` (PEP 561).
-- Детерминизм: одинаковый seed (включая `0`) → тот же поток; другой `worker_id`
-  меняет поток; selfref через `context.random`; locale `de_DE` сеется.
-- Selfref на уровне `Generator` всё ещё смотрит `generated_values[field_name]`,
-  не PK — фаза 3. Faker unique при исчерпании — `f"{base}_{int}"` (фаза 3).
-- `save()` коммитит (TD-03); COPY dirty — фаза 2 (TD-04). В `_save_bulk` /
-  `_save_copy` уже есть защитные пропуски None/негенерируемого PK (фаза 0,
-  покрыто integration) — не считать работой фазы 2.
-- Baseline фазы 1: **103 passed**, coverage **94.91%** (branch), ruff=0,
-  mypy strict=0, pre-commit оба stage зелёные (включая pyscn).
-- Push не делали. Planned commit фазы 1 — в чате REVIEW.
+- `SynthicError` + иерархия; deprecated `Syntic*` через
+  `exceptions._ALIAS_TO_CANONICAL` (включая `SynticRuntimeError`).
+- `RandomSource(seed, worker_id=0)`, `GenerationContext` + `faker_for`,
+  `py.typed`; `types.py` удалён.
+- Коммит: `0d43768`. Push не делали.
 
 ### Фаза 0 — 2026-09-18
 
-- Коммит реструктуризации: `7ffe039` (src-layout, hatchling/uv). `CONTEXT.md` тогда не входил.
-- Сбор пакета: `GenerationContext` + `from __future__ import annotations`.
-- `@field(provider=)` → `FieldMode.FAKER`; `@self_reference` через `dataclasses.replace`.
-- Удалён `core.py`.
-- Тесты разложены: `tests/unit` / `tests/integration`; корневые `tests/test_*.py` сняты.
-- Hybrid Postgres (testcontainers / `DATABASE_URL`); пояснение в README, CONTEXT, ARCHITECTURE.
-- `[dependency-groups] dev` + `testcontainers` + `pre-commit`; `.pre-commit-config.yaml` как в AGENTS.md.
-- Baseline: **79 passed**, coverage **94.42%** (branch), ruff=0, mypy strict=0, pre-commit оба stage зелёные (включая pyscn).
-- `mypy python_version = 3.10` (TD-01).
-- Коммит фазы 0: `e16ff31`. Push не делали.
+- Коммит реструктуризации: `7ffe039`. Коммит baseline: `e16ff31`.
+- Hybrid Postgres, pre-commit, `core.py` удалён. Push не делали.
 
 ## Публичный API сейчас (`synthic.__all__`)
 
-`Generator`, `Refrigerator`, `field`, `self_reference`, `NULL`, `FieldMode`,
-`FieldMeta`, канонические `SynthicError` / `SynthicConfigError` /
-`SynthicExhaustedError` / `SynthicDependencyError` / `SynthicTypeError` /
-`SynthicRuntimeError`, deprecated-алиасы `SynticError` /
-`SynticExhaustedError` / `SynticDependencyError` / `SynticTypeError` /
-`SynticRuntimeError`.
+`Generator`, `AsyncGenerator`, `GenerationResult`, `Refrigerator`, `field`,
+`self_reference`, `NULL`, `FieldMode`, `FieldMeta`, канонические `Synthic*`,
+deprecated `Syntic*` (включая `SynticRuntimeError`).
 
-`RandomSource` и `GenerationContext` — не в `__all__` (импорт из
-`synthic.random` / `synthic.context`).
+`RandomSource` / `GenerationContext` / writers — не в `__all__`.
 
 ## Карта кода сейчас (ещё не целевая)
 
-Плоские модули в `src/synthic/`: `generator`, `refrigerator`, `strategies`,
-`fields`, `markers`, `random` (`RandomSource`), `context` (`GenerationContext`),
-`exceptions`, `cli`, `py.typed`. `types.py` нет.
+Плоские: `generator` (`Generator`, `AsyncGenerator`), `refrigerator`,
+`strategies`, `fields`, `markers`, `random`, `context`, `exceptions`, `cli`,
+`py.typed`.
 
-Пакеты `strategies/` `sources/` `writers/`, `schema.py` — фазы 2–4.
+Есть `writers/` (base, orm, bulk, copy, `aio/`). Нет `strategies/`, `sources/`,
+`schema.py` — фазы 3–4.

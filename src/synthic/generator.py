@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import time
 from collections.abc import Generator as TypingGenerator
 from graphlib import TopologicalSorter
 from typing import (
@@ -11,6 +12,7 @@ from typing import (
 )
 
 from sqlalchemy import Column
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session
 
 from .context import GenerationContext
@@ -20,6 +22,7 @@ from .markers import NULL, FieldMode
 from .random import RandomSource
 from .refrigerator import Refrigerator
 from .strategies import StrategyRegistry
+from .writers.base import AsyncWriter, GenerationResult, Writer, validate_write_options
 
 logger = logging.getLogger(__name__)
 
@@ -32,7 +35,7 @@ class Generator:
     def __init__(
         self,
         how_many: int = 10,
-        session: Any | None = None,
+        session: Session | AsyncSession | None = None,
         faker: Any | None = None,
         seed: int | None = None,
         dry_run: bool = False,
@@ -226,106 +229,119 @@ class Generator:
         strategy: str = "orm",
         batch_size: int = 1000,
         dry_run: bool = False,
-    ) -> None:
-        """Save generated data."""
+        *,
+        commit: bool = False,
+        checkpoint_every: int | None = None,
+    ) -> GenerationResult:
+        """Persist generated rows. Does not commit unless ``commit=True``."""
+        started = time.perf_counter()
         self._dry_run = dry_run or self._dry_run
+        validate_write_options(commit=commit, checkpoint_every=checkpoint_every)
 
         if self._dry_run:
-            for _ in self.yield_models(count):
-                pass
-            return
+            rows = sum(1 for _ in self.yield_models(count))
+            return GenerationResult(rows=rows, batches=0, strategy=strategy, elapsed=time.perf_counter() - started)
 
-        if strategy == "orm":
-            self._save_orm(session, count)
-        elif strategy == "bulk":
-            self._save_bulk(session, count, batch_size)
-        elif strategy == "copy":
-            self._save_copy(session, count, batch_size)
-        else:
-            raise SynthicError(f"Unknown strategy: {strategy}")
+        writer = _sync_writer(strategy)
+        table, columns = self._write_target()
+        rows, batches = writer.write(
+            session,
+            self.yield_models(count),
+            table,
+            batch_size=batch_size,
+            commit=commit,
+            checkpoint_every=checkpoint_every,
+            columns=columns,
+        )
+        return GenerationResult(
+            rows=rows,
+            batches=batches,
+            strategy=strategy,
+            elapsed=time.perf_counter() - started,
+        )
 
-    def _save_orm(self, session: Session, count: int | None) -> None:
-        """Standard ORM insert."""
-        for model in self.yield_models(count):
-            session.add(model)
-        session.commit()
-
-    def _save_bulk(self, session: Session, count: int | None, batch_size: int) -> None:
-        """Bulk insert using SQLAlchemy Core."""
-        from sqlalchemy import insert
-
-        count = count or self._how_many
-        model_cls = self.__model__
-        if model_cls is None:
-            raise SynthicError("__model__ not defined")
-        table = model_cls.__table__
-        batch: list[dict[str, Any]] = []
-
-        for i, model in enumerate(self.yield_models(count), 1):
-            row = {
-                col.name: value
-                for col in table.columns
-                if hasattr(model, col.name)
-                for value in (getattr(model, col.name),)
-                if not (value is None and bool(getattr(col, "primary_key", False)))
-            }
-            batch.append(row)
-
-            if len(batch) >= batch_size:
-                session.execute(insert(table), batch)
-                session.commit()
-                logger.info(f"Bulk inserted {i}/{count}")
-                batch = []
-
-        if batch:
-            session.execute(insert(table), batch)
-            session.commit()
-
-    def _save_copy(self, session: Session, count: int | None, batch_size: int) -> None:
-        """PostgreSQL COPY protocol."""
-        import io
-
-        count = count or self._how_many
+    def _write_target(self) -> tuple[Any, list[str]]:
         model_cls = self.__model__
         if model_cls is None:
             raise SynthicError("__model__ not defined")
         table = model_cls.__table__
         generated = set(self._get_fields_meta())
         columns = [col.name for col in table.columns if col.name in generated or not col.primary_key]
+        return table, columns
 
-        conn = session.connection()
-        raw_conn = conn.engine.raw_connection()
-        cursor = raw_conn.cursor()
 
-        try:
-            buffer = io.StringIO()
+class AsyncGenerator:
+    """Async I/O shell around a sync Generator instance."""
 
-            for i, model in enumerate(self.yield_models(count), 1):
-                row = []
-                for col in columns:
-                    val = getattr(model, col, None)
-                    if val is None or val is NULL:
-                        row.append("\\N")
-                    elif isinstance(val, (dict, list)):
-                        import json
+    def __init__(self, generator: Generator) -> None:
+        self._generator = generator
 
-                        row.append(json.dumps(val))
-                    else:
-                        row.append(str(val))
+    async def save(
+        self,
+        session: AsyncSession,
+        count: int | None = None,
+        strategy: str = "orm",
+        batch_size: int = 1000,
+        dry_run: bool = False,
+        *,
+        commit: bool = False,
+        checkpoint_every: int | None = None,
+    ) -> GenerationResult:
+        started = time.perf_counter()
+        gen = self._generator
+        gen._dry_run = dry_run or gen._dry_run
+        validate_write_options(commit=commit, checkpoint_every=checkpoint_every)
 
-                buffer.write("\t".join(row) + "\n")
+        if gen._dry_run:
+            rows = sum(1 for _ in gen.yield_models(count))
+            return GenerationResult(rows=rows, batches=0, strategy=strategy, elapsed=time.perf_counter() - started)
 
-                if i % batch_size == 0:
-                    buffer.seek(0)
-                    cursor.copy_from(buffer, table.name, columns=columns, null="\\N")
-                    raw_conn.commit()
-                    logger.info(f"COPY {i}/{count}")
-                    buffer = io.StringIO()
+        writer = _async_writer(strategy)
+        table, columns = gen._write_target()
+        rows, batches = await writer.write(
+            session,
+            gen.yield_models(count),
+            table,
+            batch_size=batch_size,
+            commit=commit,
+            checkpoint_every=checkpoint_every,
+            columns=columns,
+        )
+        return GenerationResult(
+            rows=rows,
+            batches=batches,
+            strategy=strategy,
+            elapsed=time.perf_counter() - started,
+        )
 
-            if buffer.tell() > 0:
-                buffer.seek(0)
-                cursor.copy_from(buffer, table.name, columns=columns, null="\\N")
-                raw_conn.commit()
-        finally:
-            cursor.close()
-            raw_conn.close()
+
+def _sync_writer(strategy: str) -> Writer:
+    if strategy == "orm":
+        from .writers.orm import OrmWriter
+
+        return OrmWriter()
+    if strategy == "bulk":
+        from .writers.bulk import BulkWriter
+
+        return BulkWriter()
+    if strategy == "copy":
+        from .writers.copy import CopyWriter
+
+        return CopyWriter()
+    raise SynthicError(f"Unknown strategy: {strategy}")
+
+
+def _async_writer(strategy: str) -> AsyncWriter:
+    if strategy == "orm":
+        from .writers.aio.orm import AsyncOrmWriter
+
+        return AsyncOrmWriter()
+    if strategy == "bulk":
+        from .writers.aio.bulk import AsyncBulkWriter
+
+        return AsyncBulkWriter()
+    if strategy == "copy":
+        from .writers.aio.copy import AsyncCopyWriter
+
+        return AsyncCopyWriter()
+    raise SynthicError(f"Unknown strategy: {strategy}")

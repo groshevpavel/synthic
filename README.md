@@ -64,7 +64,19 @@ class UserGen(Generator):
 # Generate 1000 users using bulk insert
 with Session(engine) as session:
     gen = UserGen(how_many=1000, session=session, seed=42)
-    gen.save(session, strategy="bulk", batch_size=100)
+    # save() only flush/execute; the caller owns the transaction
+    result = gen.save(session, strategy="bulk", batch_size=100, commit=True)
+    print(result.rows, result.batches, result.elapsed)
+```
+
+`save(..., commit=False)` (the default) never calls `session.commit()`. Pass `commit=True` to persist. Optional `checkpoint_every=N` issues intermediate commits and requires `commit=True`.
+
+Async I/O uses the same generator class:
+
+```python
+from synthic import AsyncGenerator
+
+await AsyncGenerator(UserGen(how_many=1000, seed=42)).save(async_session, strategy="copy")
 ```
 
 ## Architecture

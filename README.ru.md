@@ -42,8 +42,13 @@ class UserGen(Generator):
 
 # Генерация 1000 записей через bulk insert
 gen = UserGen(how_many=1000, session=session)
-gen.save(session, strategy="bulk")
+# save() только flush/execute; транзакцией владеет вызывающий
+result = gen.save(session, strategy="bulk", commit=True)
 ```
+
+По умолчанию `commit=False`. `checkpoint_every=N` — промежуточные commit, только вместе с `commit=True`.
+
+Async: `await AsyncGenerator(UserGen(...)).save(async_session, strategy="copy")`.
 
 ## Тесты
 

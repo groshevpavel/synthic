@@ -6,9 +6,11 @@ import pytest
 
 
 def test_synthic_package_imports() -> None:
-    from synthic import Generator, Refrigerator, field
+    from synthic import AsyncGenerator, GenerationResult, Generator, Refrigerator, field
 
     assert Generator is not None
+    assert AsyncGenerator is not None
+    assert GenerationResult is not None
     assert Refrigerator is not None
     assert field is not None
 

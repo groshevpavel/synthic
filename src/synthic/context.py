@@ -5,6 +5,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from faker import Faker
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import Session
 
 from .random import RandomSource
 
@@ -18,13 +20,13 @@ class GenerationContext:
     def __init__(
         self,
         *,
-        session: Any | None = None,
+        session: Session | AsyncSession | None = None,
         random: RandomSource,
         faker: Faker,
         seed: int | None = None,
         generated_values: dict[str, Any] | None = None,
     ) -> None:
-        self.session = session
+        self.session: Session | AsyncSession | None = session
         self.random = random
         self._default_faker = faker
         self._seed = seed

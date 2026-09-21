@@ -1,0 +1,40 @@
+"""SQLAlchemy Core insert writer."""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Sequence
+from typing import Any
+
+from sqlalchemy import Table, insert
+from sqlalchemy.orm import Session
+
+from .base import iter_chunks, model_row, should_checkpoint
+
+
+class BulkWriter:
+    def write(
+        self,
+        session: Session,
+        models: Iterable[Any],
+        table: Table,
+        *,
+        batch_size: int,
+        commit: bool,
+        checkpoint_every: int | None,
+        columns: Sequence[str],
+    ) -> tuple[int, int]:
+        del columns
+        rows = 0
+        batches = 0
+        since_cp = 0
+        for chunk in iter_chunks(models, batch_size=batch_size, commit=commit, checkpoint_every=checkpoint_every):
+            session.execute(insert(table), [model_row(model, table) for model in chunk])
+            rows += len(chunk)
+            batches += 1
+            since_cp += len(chunk)
+            if should_checkpoint(commit=commit, checkpoint_every=checkpoint_every, since_checkpoint=since_cp):
+                session.commit()
+                since_cp = 0
+        if commit:
+            session.commit()
+        return rows, batches

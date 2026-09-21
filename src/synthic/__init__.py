@@ -13,13 +13,16 @@ from .exceptions import (
     SynthicTypeError,
 )
 from .fields import FieldMeta, field, self_reference
-from .generator import Generator
+from .generator import AsyncGenerator, Generator
 from .markers import NULL, FieldMode
 from .refrigerator import Refrigerator
+from .writers import GenerationResult
 
 __version__ = "0.1.0"
 __all__ = [
     "Generator",
+    "AsyncGenerator",
+    "GenerationResult",
     "Refrigerator",
     "field",
     "self_reference",

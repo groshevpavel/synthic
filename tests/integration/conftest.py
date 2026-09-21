@@ -18,7 +18,8 @@ Examples::
 from __future__ import annotations
 
 import os
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Iterator
+from typing import Any
 
 import pytest
 from sqlalchemy import create_engine
@@ -26,6 +27,16 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
 from tests.conftest import Base, User
+
+
+def _asyncpg_url(url: str) -> str:
+    if "+asyncpg" in url:
+        return url
+    sep = url.find("://")
+    if sep == -1:
+        return url
+    return "postgresql+asyncpg://" + url[sep + 3 :]
+
 
 _POSTGIS_IMAGE = "postgis/postgis:15-3.3"
 
@@ -76,3 +87,26 @@ def sample_users(session: Session) -> list[User]:
     session.add_all(users)
     session.commit()
     return users
+
+
+@pytest.fixture
+def async_pg_url(pg_url: str) -> str:
+    return _asyncpg_url(pg_url)
+
+
+@pytest.fixture
+async def async_session(engine: Engine, async_pg_url: str) -> AsyncIterator[Any]:
+    from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+
+    del engine
+    aengine = create_async_engine(async_pg_url)
+    session = AsyncSession(aengine)
+    try:
+        yield session
+        await session.rollback()
+        for table in reversed(Base.metadata.sorted_tables):
+            await session.execute(table.delete())
+        await session.commit()
+    finally:
+        await session.close()
+        await aengine.dispose()
