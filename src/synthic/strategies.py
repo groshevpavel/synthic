@@ -3,17 +3,15 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from sqlalchemy import Column
 from sqlalchemy.types import Enum as SQLEnum
 
-from .exceptions import SynticError
+from .context import GenerationContext
+from .exceptions import SynthicError
 from .fields import FieldMeta
 from .markers import NULL, FieldMode
-
-if TYPE_CHECKING:
-    from .types import GenerationContext
 
 
 class ValueStrategy(ABC):
@@ -61,14 +59,9 @@ class FakerStrategy(ValueStrategy):
 
         provider = meta.provider
         if provider is None:
-            raise SynticError(f"Faker provider missing for field {meta.name}")
+            raise SynthicError(f"Faker provider missing for field {meta.name}")
 
-        faker = context.faker
-        if meta.locale:
-            from faker import Faker
-
-            faker = Faker(meta.locale)
-
+        faker = context.faker_for(meta.locale)
         provider_fn = getattr(faker, provider)
 
         if meta.unique:
@@ -92,7 +85,7 @@ class RefrigeratorStrategy(ValueStrategy):
 
         source = meta.source
         if source is None:
-            raise SynticError(f"Refrigerator source missing for field {meta.name}")
+            raise SynthicError(f"Refrigerator source missing for field {meta.name}")
 
         if source not in context.refrigerator_cache:
             ref = source(
@@ -114,16 +107,14 @@ class SelfReferenceStrategy(ValueStrategy):
         return meta.mode == FieldMode.SELF_REF
 
     def generate(self, meta: FieldMeta, column: Column[Any] | None, context: GenerationContext) -> Any:
-        import random
-
-        if random.random() < meta.null_probability:
+        if context.random.random() < meta.null_probability:
             return NULL
 
         key = meta.name
         if key in context.generated_values:
             previous = context.generated_values[key]
             if isinstance(previous, list) and previous:
-                return random.choice(previous)
+                return context.random.choice(previous)
         return NULL
 
 
@@ -138,7 +129,7 @@ class CallableStrategy(ValueStrategy):
 
         fn = meta.callable_fn
         if fn is None:
-            raise SynticError(f"Callable missing for field {meta.name}")
+            raise SynthicError(f"Callable missing for field {meta.name}")
         bound = functools.partial(fn, context)
         return bound()
 
@@ -154,7 +145,7 @@ class EnumStrategy(ValueStrategy):
     def generate(self, meta: FieldMeta, column: Column[Any] | None, context: GenerationContext) -> Any:
         if column is None or not isinstance(column.type, SQLEnum):
             return None
-        return context.random_state.choice(column.type.enums)
+        return context.random.choice(column.type.enums)
 
 
 class BasicTypeStrategy(ValueStrategy):
@@ -169,11 +160,11 @@ class BasicTypeStrategy(ValueStrategy):
         if python_type is str or (column and getattr(column.type, "python_type", None) is str):
             return context.faker.pystr(min_chars=5, max_chars=20)
         elif python_type is int or (column and getattr(column.type, "python_type", None) is int):
-            return context.random_state.randint(1, 1000000)
+            return context.random.randint(1, 1000000)
         elif python_type is float or (column and getattr(column.type, "python_type", None) is float):
-            return context.random_state.random() * 1000
+            return context.random.random() * 1000
         elif python_type is bool or (column and getattr(column.type, "python_type", None) is bool):
-            return context.random_state.random() > 0.5
+            return context.random.random() > 0.5
 
         return NULL
 
@@ -198,4 +189,4 @@ class StrategyRegistry:
         for strategy in self._strategies:
             if strategy.supports(meta, column):
                 return strategy
-        raise SynticError(f"No strategy found for field {meta.name}")
+        raise SynthicError(f"No strategy found for field {meta.name}")

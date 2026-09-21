@@ -3,7 +3,7 @@
 import pytest
 
 from synthic import Refrigerator
-from synthic.exceptions import SynticError, SynticExhaustedError
+from synthic.exceptions import SynthicError, SynthicExhaustedError
 from tests.conftest import User
 
 
@@ -31,7 +31,7 @@ class TestRefrigeratorMemory:
 
         assert names == {"Alice", "Bob", "Charlie"}
 
-        with pytest.raises(SynticExhaustedError):
+        with pytest.raises(SynthicExhaustedError):
             ref.get_next()
 
     def test_random_seed_consistency(self, session, sample_users):
@@ -49,7 +49,7 @@ class TestRefrigeratorMemory:
         ref = UserRef(how_many=10, session=session, mode="memory")
         ref.load()
 
-        with pytest.raises(SynticError):
+        with pytest.raises(SynthicError):
             ref.get_value("nonexistent")
 
 
@@ -68,5 +68,5 @@ class TestRefrigeratorStreaming:
         for _ in range(3):
             ref.get_next()
 
-        with pytest.raises(SynticExhaustedError):
+        with pytest.raises(SynthicExhaustedError):
             ref.get_next()

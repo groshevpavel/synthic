@@ -13,13 +13,13 @@ from typing import (
 from sqlalchemy import Column
 from sqlalchemy.orm import Session
 
-from .exceptions import SynticDependencyError, SynticError, SynticExhaustedError
+from .context import GenerationContext
+from .exceptions import SynthicDependencyError, SynthicError, SynthicExhaustedError
 from .fields import FieldMeta
 from .markers import NULL, FieldMode
-from .random import ThreadSafeRandom
+from .random import RandomSource
 from .refrigerator import Refrigerator
 from .strategies import StrategyRegistry
-from .types import GenerationContext
 
 logger = logging.getLogger(__name__)
 
@@ -36,19 +36,22 @@ class Generator:
         faker: Any | None = None,
         seed: int | None = None,
         dry_run: bool = False,
+        worker_id: int = 0,
     ) -> None:
         self._how_many = how_many
         self._session = session
         self._seed = seed
+        self._worker_id = worker_id
         self._dry_run = dry_run
 
-        self._rng = ThreadSafeRandom(seed)
+        self._rng = RandomSource(seed, worker_id=worker_id)
+        derived = None if seed is None else seed + worker_id
 
         from faker import Faker
 
         self._faker = faker or Faker()
-        if seed:
-            self._faker.seed_instance(seed)
+        if derived is not None:
+            self._faker.seed_instance(derived)
 
         self._values: dict[str, Any] = {}
         self._fields_meta: dict[str, FieldMeta] | None = None
@@ -110,7 +113,7 @@ class Generator:
             ts = TopologicalSorter(graph)
             sorted_names = list(ts.static_order())
         except ValueError as e:
-            raise SynticDependencyError(f"Circular dependency: {e}")
+            raise SynthicDependencyError(f"Circular dependency: {e}")
 
         for name in meta:
             if name not in sorted_names:
@@ -121,17 +124,19 @@ class Generator:
     def _get_model_columns(self) -> dict[str, Column[Any]]:
         """Get SQLAlchemy model columns."""
         if self.__model__ is None:
-            raise SynticError("__model__ not defined")
+            raise SynthicError("__model__ not defined")
 
         return {col.name: col for col in self.__model__.__table__.columns}
 
     def _ensure_context(self) -> GenerationContext:
         """Ensure generation context exists."""
         if self._context is None:
+            derived = None if self._seed is None else self._seed + self._worker_id
             self._context = GenerationContext(
                 session=self._session,
+                random=self._rng,
                 faker=self._faker,
-                random_state=self._rng,
+                seed=derived,
                 generated_values=self._generated_keys,
             )
         return self._context
@@ -186,7 +191,7 @@ class Generator:
         for ref in self._context.refrigerator_cache.values():
             try:
                 ref.get_next()
-            except SynticExhaustedError:
+            except SynthicExhaustedError:
                 pass
 
     def generate_model(self) -> Any:
@@ -194,7 +199,7 @@ class Generator:
         data = self.generate_row()
 
         if self.__model__ is None:
-            raise SynticError("__model__ not defined")
+            raise SynthicError("__model__ not defined")
 
         clean_data = {k: v for k, v in data.items() if v is not NULL}
 
@@ -210,7 +215,7 @@ class Generator:
         for i in range(count):
             try:
                 yield self.generate_model()
-            except SynticExhaustedError as e:
+            except SynthicExhaustedError as e:
                 logger.warning(f"Stopped at {i}/{count}: {e}")
                 break
 
@@ -237,7 +242,7 @@ class Generator:
         elif strategy == "copy":
             self._save_copy(session, count, batch_size)
         else:
-            raise SynticError(f"Unknown strategy: {strategy}")
+            raise SynthicError(f"Unknown strategy: {strategy}")
 
     def _save_orm(self, session: Session, count: int | None) -> None:
         """Standard ORM insert."""
@@ -252,7 +257,7 @@ class Generator:
         count = count or self._how_many
         model_cls = self.__model__
         if model_cls is None:
-            raise SynticError("__model__ not defined")
+            raise SynthicError("__model__ not defined")
         table = model_cls.__table__
         batch: list[dict[str, Any]] = []
 
@@ -283,7 +288,7 @@ class Generator:
         count = count or self._how_many
         model_cls = self.__model__
         if model_cls is None:
-            raise SynticError("__model__ not defined")
+            raise SynthicError("__model__ not defined")
         table = model_cls.__table__
         generated = set(self._get_fields_meta())
         columns = [col.name for col in table.columns if col.name in generated or not col.primary_key]

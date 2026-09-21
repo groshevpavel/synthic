@@ -39,10 +39,33 @@
 
 ## Текущая фаза
 
-Фаза 0 (BOOTSTRAP) — реализация зелёная, ждёт Planned commit.
-Следующая фаза (1 Foundation) — только после OK владельца.
+Фаза 1 (Foundation) — REVIEW, ждёт «коммить» по Planned commit.
+Следующая фаза (2 Writers) — только после OK владельца. CHANGELOG — фаза 5.
 
 ## Журнал фаз
+
+### Фаза 1 — 2026-09-21
+
+- `SynthicError` + `SynthicRuntimeError` / `Exhausted` / `Dependency` / `Type` /
+  `Config`. Deprecated `Syntic*` — PEP 562 + `DeprecationWarning` (включая
+  `SynticRuntimeError` → `SynthicRuntimeError`; список алиасов один —
+  `exceptions._ALIAS_TO_CANONICAL`).
+- `core.py` уже не было (фаза 0). Удалён `types.py`; контекст — `context.py`.
+- `RandomSource(seed, worker_id=0)` вместо `ThreadSafeRandom`; не
+  `threading.get_ident()`. `Generator` и `Refrigerator` принимают `worker_id`.
+- `GenerationContext`: `random`, seeded `faker`, `faker_for(locale)` (кэш + тот
+  же seed, включая `0`). `session` пока `Any` — TD-16.
+- `py.typed` (PEP 561).
+- Детерминизм: одинаковый seed (включая `0`) → тот же поток; другой `worker_id`
+  меняет поток; selfref через `context.random`; locale `de_DE` сеется.
+- Selfref на уровне `Generator` всё ещё смотрит `generated_values[field_name]`,
+  не PK — фаза 3. Faker unique при исчерпании — `f"{base}_{int}"` (фаза 3).
+- `save()` коммитит (TD-03); COPY dirty — фаза 2 (TD-04). В `_save_bulk` /
+  `_save_copy` уже есть защитные пропуски None/негенерируемого PK (фаза 0,
+  покрыто integration) — не считать работой фазы 2.
+- Baseline фазы 1: **103 passed**, coverage **94.91%** (branch), ruff=0,
+  mypy strict=0, pre-commit оба stage зелёные (включая pyscn).
+- Push не делали. Planned commit фазы 1 — в чате REVIEW.
 
 ### Фаза 0 — 2026-09-18
 
@@ -54,19 +77,25 @@
 - Hybrid Postgres (testcontainers / `DATABASE_URL`); пояснение в README, CONTEXT, ARCHITECTURE.
 - `[dependency-groups] dev` + `testcontainers` + `pre-commit`; `.pre-commit-config.yaml` как в AGENTS.md.
 - Baseline: **79 passed**, coverage **94.42%** (branch), ruff=0, mypy strict=0, pre-commit оба stage зелёные (включая pyscn).
-- `mypy python_version = 3.10` (TD-01). COPY dirty / D1–D7 — следующие фазы (TECHDEBT).
-- Push не делали. Planned commit фазы 0 — в чате REVIEW.
+- `mypy python_version = 3.10` (TD-01).
+- Коммит фазы 0: `e16ff31`. Push не делали.
 
 ## Публичный API сейчас (`synthic.__all__`)
 
 `Generator`, `Refrigerator`, `field`, `self_reference`, `NULL`, `FieldMode`,
-`FieldMeta`, `SynticError`, `SynticExhaustedError`, `SynticDependencyError`.
+`FieldMeta`, канонические `SynthicError` / `SynthicConfigError` /
+`SynthicExhaustedError` / `SynthicDependencyError` / `SynthicTypeError` /
+`SynthicRuntimeError`, deprecated-алиасы `SynticError` /
+`SynticExhaustedError` / `SynticDependencyError` / `SynticTypeError` /
+`SynticRuntimeError`.
 
-Опечатка `Syntic*` и отсутствие `Synthic*` — TD-02, фаза 1.
+`RandomSource` и `GenerationContext` — не в `__all__` (импорт из
+`synthic.random` / `synthic.context`).
 
 ## Карта кода сейчас (ещё не целевая)
 
 Плоские модули в `src/synthic/`: `generator`, `refrigerator`, `strategies`,
-`fields`, `markers`, `random`, `types`, `exceptions`, `cli`.
-Пакеты `strategies/` `sources/` `writers/`, `schema.py`, `context.py`,
-`RandomSource` — фазы 1–4.
+`fields`, `markers`, `random` (`RandomSource`), `context` (`GenerationContext`),
+`exceptions`, `cli`, `py.typed`. `types.py` нет.
+
+Пакеты `strategies/` `sources/` `writers/`, `schema.py` — фазы 2–4.

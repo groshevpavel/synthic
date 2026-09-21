@@ -1,6 +1,17 @@
 """Synthic - Synthetic Data Generator for PostgreSQL."""
 
-from .exceptions import SynticDependencyError, SynticError, SynticExhaustedError
+from __future__ import annotations
+
+from typing import Any
+
+from .exceptions import (
+    SynthicConfigError,
+    SynthicDependencyError,
+    SynthicError,
+    SynthicExhaustedError,
+    SynthicRuntimeError,
+    SynthicTypeError,
+)
 from .fields import FieldMeta, field, self_reference
 from .generator import Generator
 from .markers import NULL, FieldMode
@@ -15,7 +26,23 @@ __all__ = [
     "NULL",
     "FieldMode",
     "FieldMeta",
+    "SynthicError",
+    "SynthicConfigError",
+    "SynthicExhaustedError",
+    "SynthicDependencyError",
+    "SynthicTypeError",
+    "SynthicRuntimeError",
     "SynticError",
     "SynticExhaustedError",
     "SynticDependencyError",
+    "SynticTypeError",
+    "SynticRuntimeError",
 ]
+
+
+def __getattr__(name: str) -> Any:
+    from . import exceptions as exc_mod
+
+    if name in exc_mod._ALIAS_TO_CANONICAL:
+        return getattr(exc_mod, name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

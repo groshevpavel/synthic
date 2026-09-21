@@ -15,8 +15,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import InstrumentedAttribute, Session, scoped_session
 from sqlalchemy.sql import Select
 
-from .exceptions import SynticError, SynticExhaustedError, SynticRuntimeError
-from .random import ThreadSafeRandom
+from .exceptions import SynthicError, SynthicExhaustedError, SynthicRuntimeError
+from .random import RandomSource
 
 logger = logging.getLogger(__name__)
 SessionType = Union[Session, scoped_session[Any]]
@@ -33,13 +33,14 @@ class Refrigerator:
         batch_size: int = 10000,
         seed: int | None = None,
         key_column: str | None = None,
+        worker_id: int = 0,
     ) -> None:
         self._session = session
         self._how_many = how_many
         self._mode = mode
         self._batch_size = batch_size
         self._key_column = key_column
-        self._rng = ThreadSafeRandom(seed)
+        self._rng = RandomSource(seed, worker_id=worker_id)
 
         self._col_indexes: dict[str, int] = {}
         self._columns: list[InstrumentedAttribute[Any]] = []
@@ -96,19 +97,19 @@ class Refrigerator:
 
     def _require_key_column(self) -> str:
         if self._key_column is None:
-            raise SynticError("Key column required for streaming mode")
+            raise SynthicError("Key column required for streaming mode")
         return self._key_column
 
     def _require_session(self) -> SessionType:
         if self._session is None:
-            raise SynticRuntimeError("Database session not set")
+            raise SynthicRuntimeError("Database session not set")
         return self._session
 
     def _build_base_query(self) -> Select[Any]:
         """Build base SQL query."""
         columns = self._get_columns()
         if not columns:
-            raise SynticError(f"{self.__class__.__name__}: No columns defined")
+            raise SynthicError(f"{self.__class__.__name__}: No columns defined")
 
         query = select(*columns)
         if hasattr(self, "__query__"):
@@ -189,11 +190,11 @@ class Refrigerator:
     def _get_next_memory(self) -> tuple[Any, ...]:
         """Get next from memory."""
         if not self._data:
-            raise SynticRuntimeError("Data not loaded")
+            raise SynthicRuntimeError("Data not loaded")
 
         if self._unique_only:
             if not self._available_indices:
-                raise SynticExhaustedError("All unique records used")
+                raise SynthicExhaustedError("All unique records used")
             idx = self._rng.choice(list(self._available_indices))
             self._available_indices.remove(idx)
             self._current = self._data[idx]
@@ -208,7 +209,7 @@ class Refrigerator:
             self._fetch_streaming_batch()
 
         if not self._buffer:
-            raise SynticExhaustedError("Stream exhausted")
+            raise SynthicExhaustedError("Stream exhausted")
 
         if self._unique_only:
             return self._get_unique_streaming()
@@ -236,9 +237,9 @@ class Refrigerator:
 
             attempts += 1
             if attempts >= max_attempts:
-                raise SynticExhaustedError(f"Cannot find unique record after {max_attempts} attempts")
+                raise SynthicExhaustedError(f"Cannot find unique record after {max_attempts} attempts")
 
-        raise SynticExhaustedError("No more unique records")
+        raise SynthicExhaustedError("No more unique records")
 
     def get_value(self, col_name: str) -> Any:
         """Get column value by name."""
@@ -248,7 +249,7 @@ class Refrigerator:
 
         if col_name not in self._col_indexes:
             available = list(self._col_indexes.keys())
-            raise SynticError(f"Unknown column: {col_name}. Available: {available}")
+            raise SynthicError(f"Unknown column: {col_name}. Available: {available}")
 
         return current[self._col_indexes[col_name]]
 

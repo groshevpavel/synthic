@@ -5,7 +5,7 @@ from unittest.mock import Mock
 import pytest
 
 from synthic import Generator, Refrigerator, field
-from synthic.exceptions import SynticDependencyError, SynticError, SynticExhaustedError
+from synthic.exceptions import SynthicDependencyError, SynthicError, SynthicExhaustedError
 from synthic.fields import FieldMeta
 from tests.conftest import User
 
@@ -15,6 +15,7 @@ class TestGenerator:
         gen = Generator(how_many=100, seed=42)
         assert gen._how_many == 100
         assert gen._seed == 42
+        assert gen._worker_id == 0
 
     def test_context_manager(self):
         with Generator() as gen:
@@ -30,7 +31,7 @@ class TestGenerator:
             "b": MockMeta(depends_on=("a",)),
         }
 
-        with pytest.raises(SynticDependencyError):
+        with pytest.raises(SynthicDependencyError):
             gen._sort_fields(meta)
 
     def test_sort_fields_orders_dependencies_first(self):
@@ -62,7 +63,7 @@ class TestGenerator:
             def email(self) -> str:
                 pass
 
-        with pytest.raises(SynticDependencyError):
+        with pytest.raises(SynthicDependencyError):
             BadGen(how_many=1)._get_fields_meta()
 
     def test_generate_model_with_faker(self):
@@ -110,7 +111,7 @@ class TestGenerator:
             def name(self) -> str:
                 pass
 
-        with pytest.raises(SynticError, match="Unknown strategy"):
+        with pytest.raises(SynthicError, match="Unknown strategy"):
             UserGen(how_many=1).save(object(), strategy="nope")  # type: ignore[arg-type]
 
     def test_dry_run_generate_model(self):
@@ -135,7 +136,7 @@ class TestGenerator:
             def name(self) -> str:
                 pass
 
-        with pytest.raises(SynticError):
+        with pytest.raises(SynthicError):
             NoModel(how_many=1).generate_model()
 
     def test_refrigerator_annotation_is_collected(self):
@@ -220,14 +221,14 @@ class TestGenerator:
                 pass
 
         gen = UserGen(how_many=3, seed=42)
-        gen.generate_model = Mock(side_effect=SynticExhaustedError("done"))  # type: ignore[method-assign]
+        gen.generate_model = Mock(side_effect=SynthicExhaustedError("done"))  # type: ignore[method-assign]
         assert list(gen.yield_models()) == []
 
     def test_advance_refrigerators_swallows_exhaustion(self):
         gen = Generator()
         gen._context = Mock()
         ref = Mock()
-        ref.get_next.side_effect = SynticExhaustedError("empty")
+        ref.get_next.side_effect = SynthicExhaustedError("empty")
         gen._context.refrigerator_cache = {"ref": ref}
         gen._advance_refrigerators()
         ref.get_next.assert_called_once()
