@@ -9,7 +9,7 @@ from faker.exceptions import UniquenessException
 from sqlalchemy.types import Enum as SQLEnum
 
 from synthic.context import GenerationContext
-from synthic.exceptions import SynthicError
+from synthic.exceptions import SynthicError, SynthicExhaustedError
 from synthic.fields import FieldMeta
 from synthic.markers import NULL, FieldMode
 from synthic.random import RandomSource
@@ -86,7 +86,8 @@ class TestFakerStrategy:
         faker.random_int.return_value = 7
         context.faker_for.return_value = faker
 
-        assert strategy.generate(meta, None, context) == "Jane_7"
+        with pytest.raises(SynthicExhaustedError, match="exhausted"):
+            strategy.generate(meta, None, context)
 
 
 class TestStaticAndCallable:
@@ -98,9 +99,12 @@ class TestStaticAndCallable:
 
     def test_callable_generate(self):
         strategy = CallableStrategy()
-        meta = FieldMeta(name="test", mode=FieldMode.CALLABLE, callable_fn=lambda ctx: "from-fn")
+        meta = FieldMeta(name="test", mode=FieldMode.CALLABLE, callable_fn=lambda owner, row: "from-fn")
+        context = Mock()
+        context.owner = object()
+        context.row = {}
         assert strategy.supports(meta, None) is True
-        assert strategy.generate(meta, None, Mock()) == "from-fn"
+        assert strategy.generate(meta, None, context) == "from-fn"
 
     def test_callable_requires_fn(self):
         strategy = CallableStrategy()

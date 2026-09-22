@@ -5,22 +5,18 @@ from __future__ import annotations
 import logging
 import time
 from collections.abc import Generator as TypingGenerator
-from graphlib import TopologicalSorter
-from typing import (
-    Any,
-    get_type_hints,
-)
+from typing import Any
 
 from sqlalchemy import Column
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session
 
 from .context import GenerationContext
-from .exceptions import SynthicDependencyError, SynthicError, SynthicExhaustedError
+from .exceptions import SynthicError, SynthicExhaustedError
 from .fields import FieldMeta
-from .markers import NULL, FieldMode
+from .markers import NULL
 from .random import RandomSource
-from .refrigerator import Refrigerator
+from .schema import GeneratorSchema, build_schema
 from .strategies import StrategyRegistry
 from .writers.base import AsyncWriter, GenerationResult, Writer, validate_write_options
 
@@ -31,6 +27,11 @@ class Generator:
     """Synthetic data generator with dependency resolution."""
 
     __model__: type[Any] | None = None
+    __synthic_schema__: GeneratorSchema = GeneratorSchema.empty()
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        super().__init_subclass__(**kwargs)
+        cls.__synthic_schema__ = build_schema(cls)
 
     def __init__(
         self,
@@ -57,8 +58,10 @@ class Generator:
             self._faker.seed_instance(derived)
 
         self._values: dict[str, Any] = {}
-        self._fields_meta: dict[str, FieldMeta] | None = None
-        self._generation_order: list[str] | None = None
+        schema = self.__class__.__synthic_schema__
+        self._fields_meta: dict[str, FieldMeta] | None = schema.fields
+        self._generation_order: list[str] | None = list(schema.order)
+        self._pk_name = schema.pk_name
         self._strategy_registry = StrategyRegistry()
         self._context: GenerationContext | None = None
         self._generated_keys: dict[str, list[Any]] = {}
@@ -71,58 +74,11 @@ class Generator:
         pass
 
     def _get_fields_meta(self) -> dict[str, FieldMeta]:
-        """Extract and sort field metadata."""
-        if self._fields_meta is not None:
-            return self._fields_meta
-
-        meta: dict[str, FieldMeta] = {}
-        cls = self.__class__
-        hints = get_type_hints(cls)
-
-        for name, hint in hints.items():
-            if name.startswith("_") or name in ("__model__",):
-                continue
-
-            if isinstance(hint, type) and issubclass(hint, Refrigerator):
-                meta[name] = FieldMeta(
-                    name=name,
-                    python_type=hint,
-                    mode=FieldMode.REFRIGERATOR,
-                    source=hint,
-                )
-            else:
-                meta[name] = FieldMeta(name=name, python_type=hint)
-
-        for name in dir(cls):
-            if name.startswith("_"):
-                continue
-
-            attr = getattr(cls, name, None)
-            if attr is not None and hasattr(attr, "__synthic_field__"):
-                field_meta = attr.__synthic_field__
-                from dataclasses import replace
-
-                meta[name] = replace(field_meta, name=name)
-
-        self._sort_fields(meta)
-        self._fields_meta = meta
-        return meta
-
-    def _sort_fields(self, meta: dict[str, FieldMeta]) -> None:
-        """Topological sort of fields based on dependencies."""
-        graph = {name: set(field.depends_on) for name, field in meta.items()}
-
-        try:
-            ts = TopologicalSorter(graph)
-            sorted_names = list(ts.static_order())
-        except ValueError as e:
-            raise SynthicDependencyError(f"Circular dependency: {e}")
-
-        for name in meta:
-            if name not in sorted_names:
-                sorted_names.append(name)
-
-        self._generation_order = sorted_names
+        if self._fields_meta is None:
+            schema = self.__class__.__synthic_schema__
+            self._fields_meta = schema.fields
+            self._generation_order = list(schema.order)
+        return self._fields_meta
 
     def _get_model_columns(self) -> dict[str, Column[Any]]:
         """Get SQLAlchemy model columns."""
@@ -142,6 +98,8 @@ class Generator:
                 seed=derived,
                 generated_values=self._generated_keys,
             )
+            self._context.owner = self
+            self._context.pk_name = self._pk_name
         return self._context
 
     def _generate_field(self, name: str, meta: FieldMeta, column: Column[Any] | None) -> Any:
@@ -158,10 +116,13 @@ class Generator:
 
     def generate_row(self) -> dict[str, Any]:
         """Generate a single row with dependency resolution."""
-        self._values = {}
         meta = self._get_fields_meta()
+        context = self._ensure_context()
+        self._values = {}
+        context.row = self._values
         model_cols = self._get_model_columns()
 
+        pending_keys: list[tuple[str, Any]] = []
         for name in self._generation_order or []:
             if name not in model_cols:
                 continue
@@ -176,12 +137,16 @@ class Generator:
 
             value = self._generate_field(name, field_meta, column)
             self._values[name] = value
+            if value is NULL:
+                context.row[name] = None
+            else:
+                context.row[name] = value
 
-            if getattr(column, "primary_key", False):
-                if name not in self._generated_keys:
-                    self._generated_keys[name] = []
-                if value is not NULL and value is not None:
-                    self._generated_keys[name].append(value)
+            if getattr(column, "primary_key", False) and value is not NULL and value is not None:
+                pending_keys.append((name, value))
+
+        for name, value in pending_keys:
+            self._generated_keys.setdefault(name, []).append(value)
 
         self._advance_refrigerators()
         return self._values.copy()
@@ -235,15 +200,16 @@ class Generator:
     ) -> GenerationResult:
         """Persist generated rows. Does not commit unless ``commit=True``."""
         started = time.perf_counter()
-        self._dry_run = dry_run or self._dry_run
-        validate_write_options(commit=commit, checkpoint_every=checkpoint_every)
+        bind_run_session(self, session)
+        prepare_save(self, dry_run=dry_run)
+        validate_write_options(commit=commit, checkpoint_every=checkpoint_every, batch_size=batch_size)
 
         if self._dry_run:
             rows = sum(1 for _ in self.yield_models(count))
             return GenerationResult(rows=rows, batches=0, strategy=strategy, elapsed=time.perf_counter() - started)
 
         writer = _sync_writer(strategy)
-        table, columns = self._write_target()
+        table, columns = write_target(self)
         rows, batches = writer.write(
             session,
             self.yield_models(count),
@@ -289,15 +255,16 @@ class AsyncGenerator:
     ) -> GenerationResult:
         started = time.perf_counter()
         gen = self._generator
-        gen._dry_run = dry_run or gen._dry_run
-        validate_write_options(commit=commit, checkpoint_every=checkpoint_every)
+        bind_run_session(gen, session)
+        prepare_save(gen, dry_run=dry_run)
+        validate_write_options(commit=commit, checkpoint_every=checkpoint_every, batch_size=batch_size)
 
         if gen._dry_run:
             rows = sum(1 for _ in gen.yield_models(count))
             return GenerationResult(rows=rows, batches=0, strategy=strategy, elapsed=time.perf_counter() - started)
 
         writer = _async_writer(strategy)
-        table, columns = gen._write_target()
+        table, columns = write_target(gen)
         rows, batches = await writer.write(
             session,
             gen.yield_models(count),
@@ -313,6 +280,25 @@ class AsyncGenerator:
             strategy=strategy,
             elapsed=time.perf_counter() - started,
         )
+
+
+def bind_run_session(generator: Generator, session: Session | AsyncSession) -> None:
+    """Point this run at the session passed to save(), including Ref cursors."""
+    generator._session = session
+    context = generator._context
+    if context is not None:
+        context.session = session
+        context.refrigerator_cache.clear()
+
+
+def prepare_save(generator: Generator, *, dry_run: bool) -> None:
+    """Apply the dry-run flag without callers touching generator internals."""
+    generator._dry_run = dry_run or generator._dry_run
+
+
+def write_target(generator: Generator) -> tuple[Any, list[str]]:
+    """Table and column list for the active writer."""
+    return generator._write_target()
 
 
 def _sync_writer(strategy: str) -> Writer:

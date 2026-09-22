@@ -2,42 +2,26 @@
 
 from __future__ import annotations
 
+from typing import Annotated
+
 from sqlalchemy.orm import Session
 
-from synthic import Generator, field
+from synthic import Field, Generator
 from tests.conftest import Product, User
 
 
 class _UserGen(Generator):
     __model__ = User
-
-    @field(provider="name")
-    def name(self) -> str:
-        pass
-
-    @field(provider="email")
-    def email(self) -> str:
-        pass
-
-    @field(provider="pyint")
-    def age(self) -> int:
-        pass
+    name: Annotated[str, Field(provider="name")]
+    email: Annotated[str, Field(provider="email")]
+    age: Annotated[int, Field(provider="pyint")]
 
 
 class _ProductGen(Generator):
     __model__ = Product
-
-    @field(provider="word")
-    def name(self) -> str:
-        pass
-
-    @field(provider="pyfloat")
-    def price(self) -> float:
-        pass
-
-    @field(provider="pyint")
-    def category_id(self) -> int:
-        pass
+    name: Annotated[str, Field(provider="word")]
+    price: Annotated[float, Field(provider="pyfloat")]
+    category_id: Annotated[int, Field(provider="pyint")]
 
 
 def _count(engine, model: type) -> int:

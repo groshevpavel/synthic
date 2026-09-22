@@ -31,8 +31,11 @@ class GenerationContext:
         self._default_faker = faker
         self._seed = seed
         self._faker_by_locale: dict[str | None, Faker] = {None: faker}
-        self.generated_values = generated_values or {}
-        self.refrigerator_cache: dict[type[Any], Refrigerator] = {}
+        self.generated_values = {} if generated_values is None else generated_values
+        self.refrigerator_cache: dict[Any, Refrigerator] = {}
+        self.row: dict[str, Any] = {}
+        self.owner: Any = None
+        self.pk_name: str | None = None
 
     @property
     def faker(self) -> Faker:

@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-from typing import get_type_hints
+from typing import Annotated, get_type_hints
 from unittest.mock import AsyncMock, Mock
 
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from synthic import AsyncGenerator, GenerationResult, Generator, field
+from synthic import AsyncGenerator, Field, GenerationResult, Generator
+from synthic import generator as generator_mod
 from synthic.exceptions import SynthicConfigError, SynthicError
 from synthic.writers.base import model_row, next_chunk_size, validate_write_options
 from tests.conftest import User
@@ -17,17 +18,9 @@ from tests.conftest import User
 class _UserGen(Generator):
     __model__ = User
 
-    @field(provider="name")
-    def name(self) -> str:
-        pass
-
-    @field(provider="email")
-    def email(self) -> str:
-        pass
-
-    @field(provider="pyint")
-    def age(self) -> int:
-        pass
+    name: Annotated[str, Field(provider="name")]
+    email: Annotated[str, Field(provider="email")]
+    age: Annotated[int, Field(provider="pyint")]
 
 
 def test_async_save_session_is_typed_as_async_session() -> None:
@@ -51,10 +44,17 @@ def test_checkpoint_without_commit_raises() -> None:
 
 
 def test_checkpoint_non_positive_raises() -> None:
-    with pytest.raises(SynthicConfigError):
+    with pytest.raises(SynthicConfigError, match="positive"):
         validate_write_options(commit=True, checkpoint_every=0)
-    with pytest.raises(SynthicConfigError):
+    with pytest.raises(SynthicConfigError, match="positive"):
         validate_write_options(commit=True, checkpoint_every=-1)
+
+
+def test_batch_size_must_be_positive() -> None:
+    with pytest.raises(SynthicConfigError, match="batch_size"):
+        validate_write_options(commit=True, checkpoint_every=None, batch_size=0)
+    with pytest.raises(SynthicConfigError, match="batch_size"):
+        _UserGen(how_many=1, seed=1).save(Mock(), batch_size=-1)
 
 
 def test_checkpoint_none_ok() -> None:
@@ -96,6 +96,14 @@ def test_save_orm_does_not_commit_by_default() -> None:
     session.commit.assert_not_called()
 
 
+def test_save_binds_the_run_session() -> None:
+    session = Mock()
+    gen = _UserGen(how_many=1, seed=1)
+    gen.save(session, dry_run=True)
+    assert gen._context is not None
+    assert gen._context.session is session
+
+
 def test_save_orm_commit_true_commits() -> None:
     session = Mock()
     result = _UserGen(how_many=2, seed=3).save(session, strategy="orm", commit=True)
@@ -113,7 +121,7 @@ def test_save_orm_checkpoint_commits_each_chunk() -> None:
     result = _UserGen(how_many=4, seed=4).save(session, strategy="orm", batch_size=10, commit=True, checkpoint_every=2)
     assert result.rows == 4
     assert result.batches == 2
-    assert session.commit.call_count >= 2
+    assert session.commit.call_count == 2
 
 
 def test_async_generator_wraps_instance() -> None:
@@ -135,7 +143,7 @@ def test_save_bulk_checkpoint_commits() -> None:
         session, strategy="bulk", batch_size=10, commit=True, checkpoint_every=2
     )
     assert result.rows == 4
-    assert session.commit.call_count >= 2
+    assert session.commit.call_count == 2
 
 
 def test_save_bulk_does_not_commit_by_default() -> None:
@@ -167,7 +175,7 @@ def test_copy_driver_fallbacks_and_checkpoint() -> None:
         session, strategy="copy", batch_size=10, commit=True, checkpoint_every=2
     )
     assert result.rows == 4
-    assert session.commit.call_count >= 2
+    assert session.commit.call_count == 2
 
 
 def test_save_copy_uses_session_connection_and_does_not_commit() -> None:
@@ -260,14 +268,14 @@ async def test_async_orm_and_bulk_checkpoint() -> None:
         session, strategy="orm", commit=True, checkpoint_every=2
     )
     assert orm.rows == 4
-    assert session.commit.await_count >= 2
+    assert session.commit.await_count == 2
 
     session = AsyncMock()
     bulk = await AsyncGenerator(_UserGen(how_many=4, seed=17)).save(
         session, strategy="bulk", commit=True, checkpoint_every=2
     )
     assert bulk.rows == 4
-    assert session.commit.await_count >= 2
+    assert session.commit.await_count == 2
 
 
 @pytest.mark.asyncio
@@ -283,10 +291,32 @@ async def test_async_copy_checkpoint() -> None:
         session, strategy="copy", commit=True, checkpoint_every=2
     )
     assert result.rows == 4
-    assert session.commit.await_count >= 2
+    assert session.commit.await_count == 2
 
 
 @pytest.mark.asyncio
 async def test_async_checkpoint_without_commit_raises() -> None:
     with pytest.raises(SynthicConfigError):
         await AsyncGenerator(_UserGen(how_many=1, seed=1)).save(AsyncMock(), checkpoint_every=1)
+
+
+@pytest.mark.asyncio
+async def test_async_save_does_not_touch_generator_privates(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: dict[str, bool] = {}
+    original_prepare = generator_mod.prepare_save
+
+    def _prepare(generator: Generator, *, dry_run: bool) -> None:
+        seen["prepare"] = True
+        original_prepare(generator, dry_run=True)
+        del dry_run
+
+    def _target(_generator: Generator) -> tuple[object, list[str]]:
+        seen["target"] = True
+        raise AssertionError("dry-run must not ask for a write target")
+
+    monkeypatch.setattr(generator_mod, "prepare_save", _prepare)
+    monkeypatch.setattr(generator_mod, "write_target", _target)
+    result = await AsyncGenerator(_UserGen(how_many=1, seed=1)).save(AsyncMock(), dry_run=False)
+    assert seen == {"prepare": True}
+    assert result.rows == 1
+    assert result.batches == 0

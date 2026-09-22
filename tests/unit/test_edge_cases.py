@@ -1,8 +1,9 @@
 """Edge-case generation without a live database."""
 
 import threading
+from typing import Annotated
 
-from synthic import Generator, field, self_reference
+from synthic import Field, Generator, SelfRef
 from tests.conftest import Category, User
 
 
@@ -33,13 +34,8 @@ class TestSelfReference:
         class CategoryGen(Generator):
             __model__ = Category
 
-            @field(provider="word")
-            def name(self) -> str:
-                pass
-
-            @self_reference(null_probability=0.5)
-            def parent_id(self) -> int:
-                pass
+            name: Annotated[str, Field(provider="word")]
+            parent_id: Annotated[int | None, SelfRef(null_probability=0.5)]
 
         categories = list(CategoryGen(how_many=10, seed=42).yield_models())
         assert len(categories) == 10
@@ -51,13 +47,8 @@ class TestUniqueFaker:
         class UniqueGen(Generator):
             __model__ = User
 
-            @field(provider="pystr", unique=True)
-            def name(self) -> str:
-                pass
-
-            @field(provider="email")
-            def email(self) -> str:
-                pass
+            name: Annotated[str, Field(provider="pystr", unique=True)]
+            email: Annotated[str, Field(provider="email")]
 
         models = list(UniqueGen(how_many=100, seed=42).yield_models(50))
         assert len(models) == 50

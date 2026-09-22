@@ -32,13 +32,17 @@ pip install synthic[postgres]
 ## Быстрый старт
 
 ```python
-from synthic import Generator, Refrigerator, field
+from typing import Annotated
+
+from synthic import Field, Generator, RowView, derived
 
 class UserGen(Generator):
     __model__ = User
+    name: Annotated[str, Field(provider="name")]
 
-    @field(provider="name")
-    name: str
+    @derived(depends_on=["name"])
+    def email(self, row: RowView) -> str:
+        return f"{row['name']}@example.com"
 
 # Генерация 1000 записей через bulk insert
 gen = UserGen(how_many=1000, session=session)

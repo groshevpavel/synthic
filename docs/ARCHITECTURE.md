@@ -3,6 +3,15 @@
 Статус: решения приняты владельцем проекта (2026-09-18). Изменение любого пункта
 D1–D7 — только через [CHALLENGE] с явным одобрением владельца.
 
+Редакция 2026-09-21 (одобрено владельцем): публичная форма полей — Annotated-DSL
+(`Field` / `Ref` / `SelfRef` / `@derived`), см. раздел «Целевой DSL»; правки
+в D3 и D5, скоуп фаз 3–4 расширен соответственно.
+
+Дополнение 2026-09-22 (одобрено владельцем): `Field(provider=...)` принимает
+`str | Callable` — typed-ссылку на метод Faker (`fake.name`); привязанный
+инстанс никогда не вызывается, генерация — только на seeded-инстансе
+генератора (D2). См. правила в «Целевой DSL».
+
 Проект: независимая open-source библиотека (PyPI, MIT, публичный GitHub) —
 генератор синтетических данных для PostgreSQL. Библиотеку импортируют в чужой
 код; у неё нет внешних систем и источников требований, кроме этого документа,
@@ -43,7 +52,8 @@ src/synthic/
   markers.py       # NULL-сентинел, FieldMode
   random.py        # RandomSource: единая точка случайности, seeded, thread-local
   context.py       # GenerationContext — типизированное состояние одного прогона
-  fields.py        # FieldMeta (frozen) + @field / @self_reference
+  fields.py        # FieldMeta (frozen) + публичные Field/Ref/SelfRef metadata
+                   # + @derived; @field / @self_reference — deprecated алиасы
   schema.py        # GeneratorSchema: интроспекция + валидация + топо-сортировка
   strategies/      # base (публичный Protocol), registry, faker, callable,
                    # reference, selfref, static, enum, basic, contrib/{geo,jsonb}
@@ -52,6 +62,56 @@ src/synthic/
                    # (+ aio/ для async)
   generator.py     # тонкий оркестратор: schema → strategies → writer
 ```
+
+## Целевой DSL (редакция 2026-09-21)
+
+Публичная форма объявления генератора (принята владельцем; заменяет
+декорированные пустые методы и подклассы Refrigerator):
+
+```python
+from typing import Annotated
+from synthic import Generator, Field, Ref, SelfRef, derived, RowView
+
+class OrderGen(Generator):
+    __model__ = Order
+
+    user_id: Annotated[int, Ref(User.id, mode="streaming")]
+    amount: Annotated[float, Field(provider="pyfloat")]
+    description: Annotated[str, Field(provider="sentence")]
+
+    @derived(depends_on=["amount"])
+    def amount_with_tax(self, row: RowView) -> float:
+        return row["amount"] * 1.2
+```
+
+Правила:
+
+- Декларативные поля — только `Annotated[T, Field/Ref/SelfRef(...)]`; аннотация
+  несёт настоящий тип (mypy/IDE). Пустые декорированные методы уходят.
+- `Field(provider=...)` принимает `str | Callable[..., Any]` (дополнение
+  2026-09-22). Callable — typed-ссылка на метод Faker для автодополнения в IDE
+  и fail-fast на опечатках:
+
+  ```python
+  fake = Faker()  # модульный инстанс — только для ссылок, никогда не вызывается
+
+  class UserGen(Generator):
+      __model__ = User
+
+      name: Annotated[str, Field(provider=fake.name)]   # вместо provider="name"
+  ```
+
+  Нормализация — через `__name__` при построении схемы (D3); привязанный
+  инстанс НИКОГДА не вызывается — значение генерируется на seeded-инстансе
+  генератора (детерминизм D2 не нарушается). Несуществующий метод/провайдер —
+  `SynthicConfigError` при определении класса, как и для строковой формы.
+- Вычислимые поля — только `@derived` над методом с настоящим телом; доступ к
+  уже сгенерированным полям — через параметр `row: RowView` (точная форма
+  утверждается в ARCHITECT фазы 3).
+- `Ref(...)` — единственная форма источника; имя поля однозначно маппится на
+  колонку (legacy-правило совпадения имён атрибута и поля отменяется).
+- Legacy: `@field` / `@self_reference` над методами и подкласс `Refrigerator`
+  работают с `DeprecationWarning` один минор (0.x), затем удаляются.
 
 ## Решения
 
@@ -85,13 +145,21 @@ src/synthic/
 
 ### D3. Схема генератора — валидация при определении класса
 
+(редакция 2026-09-21: публичная форма полей — Annotated-DSL, см. «Целевой DSL»)
+
 - `__init_subclass__` на `Generator` строит `GeneratorSchema` при определении
   класса (кэш на классе, не на инстансе).
+- Источник схемы — `get_type_hints(cls, include_extras=True)`: поля —
+  `Annotated[T, Field/Ref/SelfRef(...)]`, вычислимые поля — методы `@derived`.
+  Наследование полей по MRO — штатно через `get_type_hints`.
 - Валидация сразу: неизвестные `depends_on`, циклы, несуществующий
   Faker-провайдер, `geo_type` без extra, self-reference без PK →
   `SynthicConfigError` при импорте, не в рантайме.
-- Один механизм регистрации полей (декоратор → `__synthic_fields__`), без
-  параллельного сканирования `dir()`.
+- Один механизм регистрации полей; параллельное сканирование `dir()` уходит
+  вместе с deprecated-декораторами.
+- Совместимость: `@field` / `@self_reference` над методами — deprecated-алиасы
+  (DeprecationWarning) на один минор; внутренне приводятся к той же
+  `FieldMeta`.
 
 ### D4. ValueStrategy — публичная точка расширения
 
@@ -99,9 +167,18 @@ src/synthic/
   пользовательские стратегии без форка.
 - Реестр упорядочен; fallback-стратегия всегда последняя.
 
-### D5. Источники данных — явные режимы
+### D5. Источники данных — явные режимы, инлайн-конфигурация
 
-- `Refrigerator` разделяется на Memory/Streaming с общим базовым.
+(редакция 2026-09-21: подкласс Refrigerator уходит; публичная форма — `Ref(...)`)
+
+- Публичная форма — инлайн-конфиг `Ref(User.id, mode="streaming", unique=True,
+  batch_size=..., how_many=..., query=...)` в Annotated-поле генератора.
+  Подкласс `Refrigerator` — deprecated-алиас на один минор.
+- Движок (memory / streaming-keyset) — внутренний, живёт в `sources/`;
+  разделяется на Memory/Streaming с общим базовым.
+- Семантика курсора: по умолчанию источник per-field (два FK на одну таблицу —
+  два независимых курсора, без скрытой связности); общий курсор — только через
+  явный именованный `Ref`, переиспользуемый в нескольких полях/генераторах.
 - Keyset: валидация ключа при `load()` (unique + NOT NULL, иначе понятная
   ошибка).
 - Продвигаются только реально потреблённые источники (сейчас — все подряд на
@@ -131,8 +208,8 @@ REVIEW; новая фаза — только с одобрения владел�
 | 0. Bootstrap | git intake + Planned commit реструктуризации; починка сбора тестов; unit зелёные; ruff=0, mypy strict=0; integration через docker-compose; миграция dev-зависимостей в `[dependency-groups]` + pre-commit (install + конфиг из AGENTS.md); CONTEXT.md + TECHDEBT.md | зелёный baseline, отчёт с coverage |
 | 1. Foundation | exceptions + алиасы; удаление core.py; RandomSource везде (включая selfref); типизированный GenerationContext; py.typed | детерминизм-тест зелёный |
 | 2. Writers (sync+async) | слой writers; no-commit дефолт; COPY на соединении сессии + экранирование; GenerationResult; async-варианты | integration: rollback откатывает всё (включая COPY); round-trip «грязных» данных |
-| 3. Schema+Strategies | `__init_subclass__`; валидации; публичный Protocol; фиксы reference/selfref; contrib geo/jsonb (ленивые импорты) | ошибки конфигурации — при импорте |
-| 4. Sources (sync+async) | memory/streaming split; валидация keyset-ключа; фиксы advance/how_many; AsyncRefrigerator | integration обоих режимов, sync и async |
+| 3. Schema+Strategies | `__init_subclass__` + `get_type_hints(include_extras=True)`; Annotated-DSL (`Field`/`SelfRef`/`@derived`); валидации; публичный Protocol; фиксы reference/selfref (TD-22, TD-23, selfref→PK); contrib geo/jsonb (ленивые импорты); deprecation `@field`/`@self_reference`; README на новую форму (TD-24) | ошибки конфигурации — при импорте; regression-тесты TD-22/TD-23; README Quick Start запускается |
+| 4. Sources (sync+async) | `Ref(...)` инлайн-конфиг; memory/streaming split; валидация keyset-ключа; фиксы advance/how_many; async-источник; deprecation подкласса `Refrigerator` | integration обоих режимов, sync и async |
 | 5. Release | матрица (requires-python ≥3.10, SA ≥2.0, ruff/mypy targets, убрать typing-extensions shim); CHANGELOG; GitHub Actions (matrix py × SA + postgres service); `python -m build` | зелёный CI, собранный wheel |
 
 ## Обязательные тест-кейсы корректности
@@ -147,6 +224,10 @@ REVIEW; новая фаза — только с одобрения владел�
   (включая COPY); `commit=True` коммитит.
 - Faker unique: исчерпание → `SynthicExhaustedError` единообразно во всех
   стратегиях.
+- DSL (фаза 3): тело `@derived` реально вызывается (regression TD-22); поле
+  простой аннотацией (`age: int`) генерирует значение без TypeError
+  (regression TD-23); legacy `@field` над методом работает и даёт
+  `DeprecationWarning`.
 - Async: те же кейсы для AsyncGenerator/AsyncRefrigerator (pytest-asyncio).
 
 ## Definition of Done (production-ready)

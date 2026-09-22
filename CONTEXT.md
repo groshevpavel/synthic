@@ -40,9 +40,25 @@
 
 ## Текущая фаза
 
-Фаза 2 (Writers) — REVIEW, ждёт «коммить» по Planned commit.
-Следующая фаза (3 Schema + Strategies) — только после OK владельца.
-CHANGELOG — фаза 5.
+Фаза 2 закоммичена (`356c0a3`). Push не делали.
+
+Фаза 3 (Schema + Strategies) реализована, **не закоммичена**. Поля —
+`Annotated[..., Field / Ref / SelfRef]` и `@derived`. `Field(provider=...)`
+принимает `str | Callable`: callable нормализуется через `__name__` и не
+вызывается (D2). `Ref(...)` задаёт источник; split `sources/` и deprecation
+подкласса `Refrigerator` — фаза 4.
+
+Черновик breaking-заметок: `docs/UNRELEASED.md`. `CHANGELOG.md` — фаза 5.
+
+Ревью фазы 3 удержало аппрув. Починено в том же дереве, ещё не закоммичено:
+`save(session)` прокидывает сессию прогона в контекст (Ref грузится без
+сессии в конструкторе); курсор именованного `Ref` живёт в
+`context.refrigerator_cache` по `id(ref)`, не на объекте; невалидная локаль и
+провайдеры внутри `json_schema` — `SynthicConfigError`. Integration:
+`tests/integration/test_ref.py` (memory, streaming, общий курсор двух полей).
+MINOR-3 и INFO ревью — TD-25..29.
+Полный прогон после правок: **193 passed**, coverage **97.06%** (testcontainers).
+Коммит не делался.
 
 ## Журнал фаз
 
@@ -80,17 +96,17 @@ CHANGELOG — фаза 5.
 
 ## Публичный API сейчас (`synthic.__all__`)
 
-`Generator`, `AsyncGenerator`, `GenerationResult`, `Refrigerator`, `field`,
-`self_reference`, `NULL`, `FieldMode`, `FieldMeta`, канонические `Synthic*`,
-deprecated `Syntic*` (включая `SynticRuntimeError`).
+`Generator`, `AsyncGenerator`, `GenerationResult`, `Refrigerator`, `Field`,
+`Ref`, `SelfRef`, `derived`, `RowView`, `ValueStrategy`, `register_strategy`,
+`field`, `self_reference`, `NULL`, `FieldMode`, `FieldMeta`, канонические
+`Synthic*`, deprecated `Syntic*` (включая `SynticRuntimeError`).
 
-`RandomSource` / `GenerationContext` / writers — не в `__all__`.
+`RandomSource` / `GenerationContext` / `GeneratorSchema` / writers — не в `__all__`.
 
 ## Карта кода сейчас (ещё не целевая)
 
-Плоские: `generator` (`Generator`, `AsyncGenerator`), `refrigerator`,
-`strategies`, `fields`, `markers`, `random`, `context`, `exceptions`, `cli`,
-`py.typed`.
+`schema.py`, `strategies/` (включая `contrib/` geo, jsonb, array), `writers/`
+(orm/bulk/copy + `aio/`), `generator`, `refrigerator`, `fields`, `markers`,
+`random`, `context`, `exceptions`, `cli`, `py.typed`.
 
-Есть `writers/` (base, orm, bulk, copy, `aio/`). Нет `strategies/`, `sources/`,
-`schema.py` — фазы 3–4.
+Нет `sources/` — фаза 4. Движок ссылок пока `Refrigerator`.

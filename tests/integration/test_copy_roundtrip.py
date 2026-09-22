@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from synthic import Generator, field
+from typing import Annotated
+
+from synthic import Field, Generator
 from tests.conftest import User
 
 _DIRTY_NAME = "tab\there\nline\rret\\slash юникод"
@@ -12,17 +14,9 @@ _DIRTY_EMAIL = "nullish\\N@ex.com"
 class _DirtyUserGen(Generator):
     __model__ = User
 
-    @field(provider="name")
-    def name(self) -> str:
-        pass
-
-    @field(provider="email")
-    def email(self) -> str:
-        pass
-
-    @field(provider="pyint")
-    def age(self) -> int:
-        pass
+    name: Annotated[str, Field(provider="name")]
+    email: Annotated[str, Field(provider="email")]
+    age: Annotated[int, Field(provider="pyint")]
 
     def __init__(self, *args: object, **kwargs: object) -> None:
         super().__init__(*args, **kwargs)

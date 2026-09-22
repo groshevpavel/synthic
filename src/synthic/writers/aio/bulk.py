@@ -35,6 +35,6 @@ class AsyncBulkWriter:
             if should_checkpoint(commit=commit, checkpoint_every=checkpoint_every, since_checkpoint=since_cp):
                 await session.commit()
                 since_cp = 0
-        if commit:
+        if commit and since_cp > 0:
             await session.commit()
         return rows, batches

@@ -53,11 +53,15 @@ class AsyncWriter(Protocol):
         """Persist models on AsyncSession. Returns (rows, batches)."""
 
 
-def validate_write_options(*, commit: bool, checkpoint_every: int | None) -> None:
+def validate_write_options(*, commit: bool, checkpoint_every: int | None, batch_size: int = 1000) -> None:
+    if batch_size <= 0:
+        raise SynthicConfigError("batch_size must be a positive row count")
     if checkpoint_every is None:
         return
-    if checkpoint_every <= 0 or not commit:
-        raise SynthicConfigError("checkpoint_every requires commit=True and a positive row count")
+    if checkpoint_every <= 0:
+        raise SynthicConfigError("checkpoint_every must be a positive row count")
+    if not commit:
+        raise SynthicConfigError("checkpoint_every requires commit=True")
 
 
 def next_chunk_size(batch_size: int, checkpoint_every: int | None, since_checkpoint: int) -> int:

@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from typing import Annotated
+
 from faker import Faker
 
-from synthic import NULL, Generator, field
+from synthic import NULL, Field, Generator
 from synthic.context import GenerationContext
 from synthic.fields import FieldMeta
 from synthic.markers import FieldMode
@@ -16,29 +18,16 @@ from tests.conftest import User
 class _UserGen(Generator):
     __model__ = User
 
-    @field(provider="name")
-    def name(self) -> str:
-        pass
-
-    @field(provider="email")
-    def email(self) -> str:
-        pass
-
-    @field(provider="pyint")
-    def age(self) -> int:
-        pass
+    name: Annotated[str, Field(provider="name")]
+    email: Annotated[str, Field(provider="email")]
+    age: Annotated[int, Field(provider="pyint")]
 
 
 class _LocaleUserGen(Generator):
     __model__ = User
 
-    @field(provider="name", locale="de_DE")
-    def name(self) -> str:
-        pass
-
-    @field(provider="email")
-    def email(self) -> str:
-        pass
+    name: Annotated[str, Field(provider="name", locale="de_DE")]
+    email: Annotated[str, Field(provider="email")]
 
 
 def _user_rows(seed: int, worker_id: int = 0) -> list[tuple[str, str, int]]:

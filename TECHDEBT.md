@@ -7,19 +7,30 @@
 | ID | Что | Почему оставили | Куда |
 |---|---|---|---|
 | TD-01 | `requires-python >= 3.9`, `sqlalchemy>=1.4`, ruff `target-version = py39`, shim `typing-extensions` | Матрица версий — фаза 5. `mypy python_version` уже 3.10 | Фаза 5 |
-| TD-06 | `RefrigeratorStrategy` хардкодит `how_many=100`; advance всех источников | D5 — фаза 4 | Фаза 4 |
-| TD-07 | `ValueStrategy` — ABC, не публичный Protocol; нет `register_strategy()` | D4 — фаза 3 | Фаза 3 |
-| TD-08 | `FieldMode.GEO` / `JSON_BUILDER` / `ARRAY` есть, стратегий нет | README обещает; contrib — фаза 3 | Фаза 3 |
+| TD-06 | Legacy-путь `meta.source` всё ещё `how_many=100`; advance всех курсоров; нет split `sources/` и async-источника | D5 — фаза 4. `Ref.how_many` на inline-пути уже берётся из маркера | Фаза 4 |
 | TD-10 | Нет CHANGELOG, GitHub Actions | Фаза 5 | Фаза 5 |
 | TD-12 | `ignore_missing_imports = true` в mypy | Ослабление strict; не ужесточать до матрицы extras | Фаза 5 / по необходимости |
 | TD-13 | `AGENTS.md` в `.gitignore` | Намеренно локальный файл агента | Когда решим публиковать процесс |
 | TD-14 | `Dockerfile.test` ставит pytest через pip, без testcontainers | Образ рассчитан на `DATABASE_URL` из compose | Фаза 5 CI |
 | TD-15 | Coverage ~97%; недобитые ветки — defensive (`__model__ is None` после проверки, abstract `pass`, fallback driver conn) | Не опускали гейт 90 | по месту |
 | TD-17 | Часть unit-тестов читает приватные `_rng` / `_worker_id` / `_data` | Дешёвые контракты на внутренности | по месту |
-| TD-18 | Финальный `session.commit()` после последнего checkpoint — пустая транзакция | MINOR ревью фазы 2; поведение верное | Фаза 3 / по месту |
-| TD-19 | `batch_size <= 0` не валидируется | MINOR ревью фазы 2 | Фаза 3 |
-| TD-20 | `validate_write_options`: одно сообщение и на `<= 0`, и на отсутствие `commit=True` | MINOR ревью фазы 2 | Фаза 3 |
-| TD-21 | `AsyncGenerator.save` трогает `_dry_run` / `_write_target` у обёрнутого `Generator` | MINOR ревью фазы 2; публичный хук не вводили | Фаза 3 |
+| TD-25 | `register_strategy` пишет в процессный список без unregister | MINOR ревью фазы 3; тест `zzz_custom` узкий, но состояние течёт | фаза 4 / по месту |
+| TD-26 | `CallableStrategy` проверяет `getattr(context, "row")`, хотя поле есть всегда | INFO ревью фазы 3 | по месту |
+| TD-27 | Self-ref fallback на `meta.name`, если `pk_name` не строка: схема такой класс уже отклоняет | INFO ревью фазы 3; остаётся для прямого вызова стратегии в unit-тестах | по месту |
+| TD-28 | `python_type` у кастомного TypeDecorator может бросить `NotImplementedError` | INFO ревью фазы 3, edge case | по месту |
+| TD-29 | `generate_row` пишет в `_values` и `context.row` — это один dict | INFO ревью фазы 3, поведение верное | по месту |
+
+## Закрыто в фазе 3
+
+- TD-07 — `ValueStrategy` Protocol + `register_strategy()`
+- TD-08 — стратегии GEO / JSON_BUILDER / ARRAY
+- TD-18 — финальный commit только если после checkpoint остались строки
+- TD-19 — `batch_size <= 0` → `SynthicConfigError`
+- TD-20 — разные сообщения для `checkpoint_every <= 0` и для отсутствия `commit=True`
+- TD-21 — `prepare_save` / `write_target`; `AsyncGenerator` не пишет в `_dry_run` и не зовёт `_write_target`
+- TD-22 — `@derived` вызывает тело; `@field` без provider/source/geo/json → `SynthicConfigError`
+- TD-23 — голая аннотация `age: int` генерирует int
+- TD-24 — README Quick Start на Annotated-DSL
 
 ## Закрыто в фазе 2
 

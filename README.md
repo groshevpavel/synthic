@@ -10,7 +10,7 @@ A high-performance synthetic data generator for PostgreSQL with support for comp
 
 ## Features
 
-- **Declarative DSL**: Define data generation rules using Python type hints and decorators
+- **Declarative DSL**: Define data generation rules with `Annotated` fields
 - **Streaming Mode**: Handle millions of records with O(1) keyset pagination (no OFFSET overhead)
 - **Bulk Operations**: Standard ORM, bulk insert, or PostgreSQL COPY protocol for maximum speed
 - **Dependency Resolution**: Automatic topological sorting of field dependencies
@@ -33,9 +33,11 @@ pip install synthic[postgres]
 ## Quick Start
 
 ```python
-from sqlalchemy import create_engine, Column, Integer, String
-from sqlalchemy.orm import declarative_base, Session
-from synthic import Generator, Refrigerator, field, self_reference
+from typing import Annotated
+
+from sqlalchemy import Column, Integer, String, create_engine
+from sqlalchemy.orm import Session, declarative_base
+from synthic import Field, Generator, RowView, derived
 
 Base = declarative_base()
 engine = create_engine("postgresql://user:pass@localhost/db")
@@ -46,20 +48,13 @@ class User(Base):
     name = Column(String)
     email = Column(String)
 
-# Define data source (existing users for FK)
-class UserRef(Refrigerator):
-    id: User.id
-
-# Define generator
 class UserGen(Generator):
     __model__ = User
+    name: Annotated[str, Field(provider="name")]
 
-    @field(provider="name")
-    name: str
-
-    @field(depends_on=["name"])
-    def email(self) -> str:
-        return f"{self.name.lower().replace(' ', '.')}@example.com"
+    @derived(depends_on=["name"])
+    def email(self, row: RowView) -> str:
+        return f"{row['name'].lower().replace(' ', '.')}@example.com"
 
 # Generate 1000 users using bulk insert
 with Session(engine) as session:
