@@ -173,42 +173,10 @@ class TestSelfReferenceStrategy:
 
 
 class TestRefrigeratorStrategy:
-    def test_generate_loads_source(self):
+    def test_generate_requires_ref(self):
         strategy = RefrigeratorStrategy()
-        source = Mock()
-        ref = Mock()
-        ref.get_value.return_value = 42
-        source.return_value = ref
-        meta = FieldMeta(name="user_id", mode=FieldMode.REFRIGERATOR, source=source)
-        context = Mock()
-        context.refrigerator_cache = {}
-        context.session = Mock()
-
-        assert strategy.generate(meta, None, context) == 42
-        source.assert_called_once()
-        ref.load.assert_called_once()
-        ref.get_value.assert_called_once_with("user_id")
-        assert strategy.generate(meta, None, context) == 42
-        source.assert_called_once()
-
-    def test_generate_skips_load_without_session(self):
-        strategy = RefrigeratorStrategy()
-        source = Mock()
-        ref = Mock()
-        ref.get_value.return_value = 7
-        source.return_value = ref
-        meta = FieldMeta(name="user_id", mode=FieldMode.REFRIGERATOR, source=source)
-        context = Mock()
-        context.refrigerator_cache = {}
-        context.session = None
-
-        assert strategy.generate(meta, None, context) == 7
-        ref.load.assert_not_called()
-
-    def test_generate_requires_source(self):
-        strategy = RefrigeratorStrategy()
-        meta = FieldMeta(name="user_id", mode=FieldMode.REFRIGERATOR, source=None)
-        with pytest.raises(SynthicError):
+        meta = FieldMeta(name="user_id", mode=FieldMode.REFRIGERATOR, ref_spec=None)
+        with pytest.raises(SynthicError, match="missing"):
             strategy.generate(meta, None, Mock())
 
 

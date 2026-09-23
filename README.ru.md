@@ -52,7 +52,7 @@ result = gen.save(session, strategy="bulk", commit=True)
 
 По умолчанию `commit=False`. `checkpoint_every=N` — промежуточные commit, только вместе с `commit=True`.
 
-Async: `await AsyncGenerator(UserGen(...)).save(async_session, strategy="copy")`.
+Async: `await UserGen(...).save(async_session, strategy="copy")`. `AsyncGenerator` — та же обёртка. Async streaming предзагружает до `how_many` строк (`O(how_many)` памяти); большой источник — sync `save()` в потоке.
 
 ## Тесты
 

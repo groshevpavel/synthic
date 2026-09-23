@@ -69,17 +69,19 @@ with Session(engine) as session:
 Async I/O uses the same generator class:
 
 ```python
-from synthic import AsyncGenerator
-
-await AsyncGenerator(UserGen(how_many=1000, seed=42)).save(async_session, strategy="copy")
+await UserGen(how_many=1000, seed=42).save(async_session, strategy="copy")
 ```
+
+`AsyncGenerator(UserGen(...)).save(async_session)` is the same path.
+
+Async streaming (`Ref(..., mode="streaming")`) preloads up to `how_many` rows before generation, so memory use is `O(how_many)`. For a large source, call sync `save()` in a thread.
 
 ## Architecture
 
 The library uses **Strategy Pattern** to reduce cognitive complexity:
 
 - `FieldStrategy` hierarchy for different generation types (Faker, SQL, JSON, Geo)
-- `Refrigerator` with pluggable pagination (Memory vs Streaming)
+- `Ref(...)` reads existing rows (memory or keyset streaming) for foreign keys
 - Topological sorting for dependency resolution
 
 ## Testing

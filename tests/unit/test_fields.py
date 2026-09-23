@@ -40,19 +40,6 @@ class TestFieldDecorator:
         marker = Field(provider="name", depends_on=["email"])
         assert marker.depends_on == ("email",)
 
-    def test_field_source_marks_refrigerator(self):
-        class Source:
-            pass
-
-        with pytest.warns(DeprecationWarning, match="deprecated"):
-
-            @field(source=Source)
-            def user_id(self) -> int:
-                pass
-
-        assert user_id.__synthic_field__.mode == FieldMode.REFRIGERATOR
-        assert user_id.__synthic_field__.source is Source
-
     def test_field_without_provider_is_rejected(self):
         with pytest.raises(SynthicConfigError, match="derived"):
 

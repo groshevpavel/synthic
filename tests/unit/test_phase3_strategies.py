@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib
 from typing import Annotated
+from unittest.mock import Mock
 
 import pytest
 from faker import Faker
@@ -17,7 +18,7 @@ from synthic.exceptions import SynthicConfigError
 from synthic.fields import FieldMeta
 from synthic.markers import FieldMode
 from synthic.random import RandomSource
-from synthic.refrigerator import Refrigerator
+from synthic.sources.base import RowCursor
 from synthic.strategies import RefrigeratorStrategy, StrategyRegistry
 from synthic.strategies.contrib.array import ArrayStrategy
 from synthic.strategies.contrib.geo import GeoStrategy
@@ -25,6 +26,13 @@ from synthic.strategies.contrib.jsonb import JsonStrategy
 from tests.conftest import User
 
 _Base = declarative_base()
+
+
+class TwoFk(_Base):  # type: ignore[misc, valid-type]
+    __tablename__ = "phase4_two_fk"
+    id = Column(Integer, primary_key=True)
+    buyer_id = Column(Integer)
+    seller_id = Column(Integer)
 
 
 class Bag(_Base):  # type: ignore[misc, valid-type]
@@ -38,8 +46,30 @@ def _context() -> GenerationContext:
     return GenerationContext(random=RandomSource(seed=1), faker=Faker(), seed=1)
 
 
+def test_unnamed_memory_refs_diverge_but_replay(monkeypatch: pytest.MonkeyPatch) -> None:
+    def _fill(cursor: RowCursor) -> None:
+        cursor._data = [(1,), (2,), (3,), (4,)]
+
+    monkeypatch.setattr(RowCursor, "load", _fill)
+
+    class TwoGen(Generator):
+        __model__ = TwoFk
+        buyer_id: Annotated[int, Ref(User.id, mode="memory", how_many=10)]
+        seller_id: Annotated[int, Ref(User.id, mode="memory", how_many=10)]
+
+    def pairs(seed: int) -> list[tuple[int, int]]:
+        gen = TwoGen(how_many=8, seed=seed, session=Mock())
+        return [(row.buyer_id, row.seller_id) for row in (gen.generate_model() for _ in range(8))]
+
+    first = pairs(7)
+    buyers = [left for left, _right in first]
+    sellers = [right for _left, right in first]
+    assert buyers != sellers
+    assert pairs(7) == first
+
+
 def test_named_ref_object_shares_one_cursor(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(Refrigerator, "get_value", lambda self, name: 7)
+    monkeypatch.setattr(RowCursor, "get_value", lambda self, name: 7)
     shared = Ref(User.id, name="users", how_many=4)
     other = Ref(User.id, name="users", how_many=4)
     ctx = _context()
@@ -57,7 +87,7 @@ def test_named_ref_object_shares_one_cursor(monkeypatch: pytest.MonkeyPatch) -> 
 
 
 def test_named_ref_cursor_does_not_outlive_the_context(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(Refrigerator, "get_value", lambda self, name: 7)
+    monkeypatch.setattr(RowCursor, "get_value", lambda self, name: 7)
     shared = Ref(User.id, name="users", how_many=4)
     strategy = RefrigeratorStrategy()
     meta = FieldMeta(name="user_id", mode=FieldMode.REFRIGERATOR, ref_spec=shared)
@@ -71,7 +101,7 @@ def test_named_ref_cursor_does_not_outlive_the_context(monkeypatch: pytest.Monke
 
 
 def test_unnamed_refs_are_per_field(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(Refrigerator, "get_value", lambda self, name: 1)
+    monkeypatch.setattr(RowCursor, "get_value", lambda self, name: 1)
     ref = Ref(User.id, how_many=3)
     ctx = _context()
     ctx.owner = object()
@@ -186,7 +216,7 @@ def test_array_strategy_direct() -> None:
 
 
 def test_ref_unique_and_query(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(Refrigerator, "get_value", lambda self, name: 3)
+    monkeypatch.setattr(RowCursor, "get_value", lambda self, name: 3)
     ref = Ref(User.id, unique=True, query=lambda query: query, how_many=2)
     ctx = _context()
     ctx.owner = object()

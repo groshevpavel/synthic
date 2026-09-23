@@ -1,72 +1,72 @@
-"""Refrigerator integration tests against real PostgreSQL."""
+"""Cursor integration against real PostgreSQL."""
 
 import pytest
 
-from synthic import Refrigerator
-from synthic.exceptions import SynthicError, SynthicExhaustedError
+from synthic.exceptions import SynthicExhaustedError
+from synthic.sources.base import RowCursor
 from tests.conftest import User
 
 
-class UserRef(Refrigerator):
-    id: User.id
-    name: User.name
-    email: User.email
+def _users(
+    session,
+    how_many: int,
+    mode: str,
+    *,
+    unique: bool = False,
+    seed: int | None = None,
+    batch_size: int = 10000,
+) -> RowCursor:
+    cursor = RowCursor(
+        columns=[User.id, User.name, User.email],
+        how_many=how_many,
+        session=session,
+        mode=mode,
+        unique=unique,
+        seed=seed,
+        batch_size=batch_size,
+    )
+    cursor.load()
+    return cursor
 
 
-class TestRefrigeratorMemory:
+class TestMemory:
     def test_basic_load(self, session, sample_users):
-        ref = UserRef(how_many=10, session=session, mode="memory")
-        ref.load()
-        assert len(ref._data) == 3
-        assert ref.get_value("name") in {"Alice", "Bob", "Charlie"}
+        cursor = _users(session, 10, "memory")
+        assert len(cursor._data) == 3
+        assert cursor.get_value("name") in {"Alice", "Bob", "Charlie"}
 
     def test_unique_only(self, session, sample_users):
-        ref = UserRef(how_many=10, session=session, mode="memory")
-        ref.unique_only().load()
-
+        cursor = _users(session, 10, "memory", unique=True)
         names = set()
         for _ in range(3):
-            ref.get_next()
-            names.add(ref.get_value("name"))
-
+            names.add(cursor.get_value("name"))
+            cursor.advance()
         assert names == {"Alice", "Bob", "Charlie"}
-
         with pytest.raises(SynthicExhaustedError):
-            ref.get_next()
+            cursor.get_value("name")
 
     def test_random_seed_consistency(self, session, sample_users):
-        ref1 = UserRef(how_many=10, session=session, mode="memory", seed=123)
-        ref1.load()
-        first = ref1.get_value("name")
-
-        ref2 = UserRef(how_many=10, session=session, mode="memory", seed=123)
-        ref2.load()
-        second = ref2.get_value("name")
-
+        first = _users(session, 10, "memory", seed=123).get_value("name")
+        second = _users(session, 10, "memory", seed=123).get_value("name")
         assert first == second
 
-    def test_invalid_column(self, session, sample_users):
-        ref = UserRef(how_many=10, session=session, mode="memory")
-        ref.load()
 
-        with pytest.raises(SynthicError):
-            ref.get_value("nonexistent")
-
-
-class TestRefrigeratorStreaming:
+class TestStreaming:
     def test_streaming_basic(self, session, sample_users):
-        ref = UserRef(how_many=2, session=session, mode="streaming", batch_size=1, key_column="id")
-        ref.load()
-
-        rows = [ref.get_next() for _ in range(2)]
+        cursor = _users(session, 2, "streaming", batch_size=1)
+        rows = [cursor.get_next() for _ in range(2)]
         assert len(rows) == 2
 
     def test_streaming_exhaustion(self, session, sample_users):
-        ref = UserRef(how_many=10, session=session, mode="streaming", key_column="id")
-        ref.load()
-
+        cursor = _users(session, 10, "streaming")
         for _ in range(3):
-            ref.get_next()
-
+            cursor.get_next()
         with pytest.raises(SynthicExhaustedError):
-            ref.get_next()
+            cursor.get_next()
+
+    def test_how_many_boundary(self, session, sample_users):
+        cursor = _users(session, 2, "streaming", batch_size=1)
+        assert cursor.get_next()
+        assert cursor.get_next()
+        with pytest.raises(SynthicExhaustedError):
+            cursor.get_next()

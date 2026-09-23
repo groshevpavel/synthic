@@ -96,6 +96,14 @@ def test_save_orm_does_not_commit_by_default() -> None:
     session.commit.assert_not_called()
 
 
+@pytest.mark.asyncio
+async def test_generator_save_accepts_async_session() -> None:
+    session = object.__new__(AsyncSession)
+    result = await _UserGen(how_many=2, seed=1).save(session, dry_run=True)
+    assert result.rows == 2
+    assert result.batches == 0
+
+
 def test_save_binds_the_run_session() -> None:
     session = Mock()
     gen = _UserGen(how_many=1, seed=1)

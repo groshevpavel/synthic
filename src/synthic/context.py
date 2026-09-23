@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from .random import RandomSource
 
 if TYPE_CHECKING:
-    from .refrigerator import Refrigerator
+    from .sources.base import RowCursor
 
 
 class GenerationContext:
@@ -32,7 +32,7 @@ class GenerationContext:
         self._seed = seed
         self._faker_by_locale: dict[str | None, Faker] = {None: faker}
         self.generated_values = {} if generated_values is None else generated_values
-        self.refrigerator_cache: dict[Any, Refrigerator] = {}
+        self.refrigerator_cache: dict[Any, RowCursor] = {}
         self.row: dict[str, Any] = {}
         self.owner: Any = None
         self.pk_name: str | None = None

@@ -40,25 +40,25 @@
 
 ## Текущая фаза
 
-Фаза 2 закоммичена (`356c0a3`). Push не делали.
+Фаза 3 закоммичена (`68e9502`). Push не делали. Поля —
+`Annotated[..., Field / Ref / SelfRef]` и `@derived`. В том же коммите:
+`save(session)` отдаёт сессию прогона в `Ref`; курсор именованного `Ref`
+живёт в `context.refrigerator_cache` по `id(ref)`; плохая локаль и провайдеры
+в `json_schema` — `SynthicConfigError`.
 
-Фаза 3 (Schema + Strategies) реализована, **не закоммичена**. Поля —
-`Annotated[..., Field / Ref / SelfRef]` и `@derived`. `Field(provider=...)`
-принимает `str | Callable`: callable нормализуется через `__name__` и не
-вызывается (D2). `Ref(...)` задаёт источник; split `sources/` и deprecation
-подкласса `Refrigerator` — фаза 4.
+Фаза 4 (Sources) — REVIEW: условный аппрув закрыт, ждёт «коммить».
+Движок в `sources/` (`RowCursor`). Публичный источник — только `Ref(...)`.
+Подкласс `Refrigerator` и `@field(source=...)` удалены. Async:
+`await OrderGen(...).save(async_session)`; `AsyncGenerator` — обёртка над тем
+же путём. Streaming-ключ проверяется при `load()` (`SynthicConfigError`, если
+не PK и не unique+NOT NULL). `how_many` из `Ref`. Advance только у курсора,
+который строка уже читала. Безымянный курсор сеется как `seed + индекс поля`
+в `schema.order`. Async streaming предзагружает до `how_many` строк.
+TD-06 закрыт. TD-30 и TD-31 открыты (INFO ревью). TD-25..29 не в этой фазе.
+Прогон: **203 passed**, coverage **97.44%** (`env -u DATABASE_URL`).
+ruff=0, mypy strict=0, pre-commit оба stage зелёные.
 
 Черновик breaking-заметок: `docs/UNRELEASED.md`. `CHANGELOG.md` — фаза 5.
-
-Ревью фазы 3 удержало аппрув. Починено в том же дереве, ещё не закоммичено:
-`save(session)` прокидывает сессию прогона в контекст (Ref грузится без
-сессии в конструкторе); курсор именованного `Ref` живёт в
-`context.refrigerator_cache` по `id(ref)`, не на объекте; невалидная локаль и
-провайдеры внутри `json_schema` — `SynthicConfigError`. Integration:
-`tests/integration/test_ref.py` (memory, streaming, общий курсор двух полей).
-MINOR-3 и INFO ревью — TD-25..29.
-Полный прогон после правок: **193 passed**, coverage **97.06%** (testcontainers).
-Коммит не делался.
 
 ## Журнал фаз
 
@@ -96,7 +96,7 @@ MINOR-3 и INFO ревью — TD-25..29.
 
 ## Публичный API сейчас (`synthic.__all__`)
 
-`Generator`, `AsyncGenerator`, `GenerationResult`, `Refrigerator`, `Field`,
+`Generator`, `AsyncGenerator`, `GenerationResult`, `Field`,
 `Ref`, `SelfRef`, `derived`, `RowView`, `ValueStrategy`, `register_strategy`,
 `field`, `self_reference`, `NULL`, `FieldMode`, `FieldMeta`, канонические
 `Synthic*`, deprecated `Syntic*` (включая `SynticRuntimeError`).
@@ -105,8 +105,7 @@ MINOR-3 и INFO ревью — TD-25..29.
 
 ## Карта кода сейчас (ещё не целевая)
 
-`schema.py`, `strategies/` (включая `contrib/` geo, jsonb, array), `writers/`
-(orm/bulk/copy + `aio/`), `generator`, `refrigerator`, `fields`, `markers`,
-`random`, `context`, `exceptions`, `cli`, `py.typed`.
-
-Нет `sources/` — фаза 4. Движок ссылок пока `Refrigerator`.
+`schema.py`, `strategies/` (включая `contrib/` geo, jsonb, array), `sources/`
+(`RowCursor`, memory/streaming + `aio/`), `writers/` (orm/bulk/copy + `aio/`),
+`generator`, `fields`, `markers`, `random`, `context`, `exceptions`, `cli`,
+`py.typed`. `refrigerator.py` удалён.

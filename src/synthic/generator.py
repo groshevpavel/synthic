@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import logging
 import time
+from collections.abc import Coroutine
 from collections.abc import Generator as TypingGenerator
-from typing import Any
+from typing import Any, overload
 
 from sqlalchemy import Column
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -157,10 +158,7 @@ class Generator:
             return
 
         for ref in self._context.refrigerator_cache.values():
-            try:
-                ref.get_next()
-            except SynthicExhaustedError:
-                pass
+            ref.advance()
 
     def generate_model(self) -> Any:
         """Generate SQLAlchemy model instance."""
@@ -187,6 +185,7 @@ class Generator:
                 logger.warning(f"Stopped at {i}/{count}: {e}")
                 break
 
+    @overload
     def save(
         self,
         session: Session,
@@ -197,8 +196,67 @@ class Generator:
         *,
         commit: bool = False,
         checkpoint_every: int | None = None,
+    ) -> GenerationResult: ...
+
+    @overload
+    def save(
+        self,
+        session: AsyncSession,
+        count: int | None = None,
+        strategy: str = "orm",
+        batch_size: int = 1000,
+        dry_run: bool = False,
+        *,
+        commit: bool = False,
+        checkpoint_every: int | None = None,
+    ) -> Coroutine[Any, Any, GenerationResult]: ...
+
+    def save(
+        self,
+        session: Session | AsyncSession,
+        count: int | None = None,
+        strategy: str = "orm",
+        batch_size: int = 1000,
+        dry_run: bool = False,
+        *,
+        commit: bool = False,
+        checkpoint_every: int | None = None,
+    ) -> GenerationResult | Coroutine[Any, Any, GenerationResult]:
+        """Persist generated rows. Does not commit unless ``commit=True``.
+
+        An ``AsyncSession`` returns a coroutine: ``await gen.save(async_session)``.
+        """
+        if isinstance(session, AsyncSession):
+            return self._save_async(
+                session,
+                count=count,
+                strategy=strategy,
+                batch_size=batch_size,
+                dry_run=dry_run,
+                commit=commit,
+                checkpoint_every=checkpoint_every,
+            )
+        return self._save_sync(
+            session,
+            count=count,
+            strategy=strategy,
+            batch_size=batch_size,
+            dry_run=dry_run,
+            commit=commit,
+            checkpoint_every=checkpoint_every,
+        )
+
+    def _save_sync(
+        self,
+        session: Session,
+        *,
+        count: int | None,
+        strategy: str,
+        batch_size: int,
+        dry_run: bool,
+        commit: bool,
+        checkpoint_every: int | None,
     ) -> GenerationResult:
-        """Persist generated rows. Does not commit unless ``commit=True``."""
         started = time.perf_counter()
         bind_run_session(self, session)
         prepare_save(self, dry_run=dry_run)
@@ -211,6 +269,47 @@ class Generator:
         writer = _sync_writer(strategy)
         table, columns = write_target(self)
         rows, batches = writer.write(
+            session,
+            self.yield_models(count),
+            table,
+            batch_size=batch_size,
+            commit=commit,
+            checkpoint_every=checkpoint_every,
+            columns=columns,
+        )
+        return GenerationResult(
+            rows=rows,
+            batches=batches,
+            strategy=strategy,
+            elapsed=time.perf_counter() - started,
+        )
+
+    async def _save_async(
+        self,
+        session: AsyncSession,
+        *,
+        count: int | None,
+        strategy: str,
+        batch_size: int,
+        dry_run: bool,
+        commit: bool,
+        checkpoint_every: int | None,
+    ) -> GenerationResult:
+        from .strategies.reference import preload_refs
+
+        started = time.perf_counter()
+        bind_run_session(self, session)
+        prepare_save(self, dry_run=dry_run)
+        validate_write_options(commit=commit, checkpoint_every=checkpoint_every, batch_size=batch_size)
+        await preload_refs(self, session)
+
+        if self._dry_run:
+            rows = sum(1 for _ in self.yield_models(count))
+            return GenerationResult(rows=rows, batches=0, strategy=strategy, elapsed=time.perf_counter() - started)
+
+        writer = _async_writer(strategy)
+        table, columns = write_target(self)
+        rows, batches = await writer.write(
             session,
             self.yield_models(count),
             table,
@@ -253,32 +352,14 @@ class AsyncGenerator:
         commit: bool = False,
         checkpoint_every: int | None = None,
     ) -> GenerationResult:
-        started = time.perf_counter()
-        gen = self._generator
-        bind_run_session(gen, session)
-        prepare_save(gen, dry_run=dry_run)
-        validate_write_options(commit=commit, checkpoint_every=checkpoint_every, batch_size=batch_size)
-
-        if gen._dry_run:
-            rows = sum(1 for _ in gen.yield_models(count))
-            return GenerationResult(rows=rows, batches=0, strategy=strategy, elapsed=time.perf_counter() - started)
-
-        writer = _async_writer(strategy)
-        table, columns = write_target(gen)
-        rows, batches = await writer.write(
+        return await self._generator._save_async(
             session,
-            gen.yield_models(count),
-            table,
+            count=count,
+            strategy=strategy,
             batch_size=batch_size,
+            dry_run=dry_run,
             commit=commit,
             checkpoint_every=checkpoint_every,
-            columns=columns,
-        )
-        return GenerationResult(
-            rows=rows,
-            batches=batches,
-            strategy=strategy,
-            elapsed=time.perf_counter() - started,
         )
 
 

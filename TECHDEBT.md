@@ -7,7 +7,6 @@
 | ID | Что | Почему оставили | Куда |
 |---|---|---|---|
 | TD-01 | `requires-python >= 3.9`, `sqlalchemy>=1.4`, ruff `target-version = py39`, shim `typing-extensions` | Матрица версий — фаза 5. `mypy python_version` уже 3.10 | Фаза 5 |
-| TD-06 | Legacy-путь `meta.source` всё ещё `how_many=100`; advance всех курсоров; нет split `sources/` и async-источника | D5 — фаза 4. `Ref.how_many` на inline-пути уже берётся из маркера | Фаза 4 |
 | TD-10 | Нет CHANGELOG, GitHub Actions | Фаза 5 | Фаза 5 |
 | TD-12 | `ignore_missing_imports = true` в mypy | Ослабление strict; не ужесточать до матрицы extras | Фаза 5 / по необходимости |
 | TD-13 | `AGENTS.md` в `.gitignore` | Намеренно локальный файл агента | Когда решим публиковать процесс |
@@ -19,6 +18,12 @@
 | TD-27 | Self-ref fallback на `meta.name`, если `pk_name` не строка: схема такой класс уже отклоняет | INFO ревью фазы 3; остаётся для прямого вызова стратегии в unit-тестах | по месту |
 | TD-28 | `python_type` у кастомного TypeDecorator может бросить `NotImplementedError` | INFO ревью фазы 3, edge case | по месту |
 | TD-29 | `generate_row` пишет в `_values` и `context.row` — это один dict | INFO ревью фазы 3, поведение верное | по месту |
+| TD-30 | `generate_row()` / `generate_model()` с `AsyncSession` на генераторе, но без `save()`, не предзагружает `Ref`: sync-путь отбрасывает async-сессию | INFO ревью фазы 4; рабочий путь — `await gen.save(async_session)` | по месту |
+| TD-31 | Два async-входа: overload `Generator.save(AsyncSession)` и обёртка `AsyncGenerator` | Кандидат на deprecation `AsyncGenerator` в фазе 5 | Фаза 5, решение владельца |
+
+## Закрыто в фазе 4
+
+- TD-06 — `sources/` (`RowCursor`, memory/streaming, aio); `how_many` из `Ref`; advance только прочитанных курсоров; `await Generator.save(AsyncSession)`; подкласс `Refrigerator` и `field(source=)` удалены
 
 ## Закрыто в фазе 3
 

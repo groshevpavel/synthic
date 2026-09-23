@@ -5,7 +5,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from synthic import Field, Generator, Refrigerator
+from synthic import Field, Generator
 from synthic.exceptions import SynthicConfigError, SynthicError, SynthicExhaustedError
 from synthic.fields import FieldMeta
 from tests.conftest import User
@@ -102,7 +102,7 @@ class TestGenerator:
                 name: Annotated[str, Field(provider="name")]
 
     def test_refrigerator_annotation_is_not_a_column(self):
-        class UserRef(Refrigerator):
+        class UserRef:
             pass
 
         with pytest.raises(SynthicConfigError, match="source"):
@@ -166,10 +166,9 @@ class TestGenerator:
         gen = Generator()
         gen._context = Mock()
         ref = Mock()
-        ref.get_next.side_effect = SynthicExhaustedError("empty")
         gen._context.refrigerator_cache = {"ref": ref}
         gen._advance_refrigerators()
-        ref.get_next.assert_called_once()
+        ref.advance.assert_called_once()
 
     def test_independent_fields_are_both_ordered(self):
         class UserGen(Generator):

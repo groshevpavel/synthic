@@ -21,7 +21,7 @@ D1–D7 — только через [CHALLENGE] с явным одобрение
 
 - Декларативный DSL поверх SQLAlchemy-моделей: наследник `Generator` с
   `__model__`, декоратор `@field`, аннотации типов.
-- `Refrigerator` — источник существующих данных для FK (memory + streaming).
+- `Ref(...)` — источник существующих данных для FK (memory + streaming).
 - Три стратегии записи: ORM / bulk insert / PostgreSQL COPY.
 - Топологическое разрешение зависимостей полей; self-reference деревья.
 - PostGIS, thread-safety, детерминизм по seed, mypy strict.
@@ -57,7 +57,7 @@ src/synthic/
   schema.py        # GeneratorSchema: интроспекция + валидация + топо-сортировка
   strategies/      # base (публичный Protocol), registry, faker, callable,
                    # reference, selfref, static, enum, basic, contrib/{geo,jsonb}
-  sources/         # base (Refrigerator), memory, streaming (+ aio/ для async)
+  sources/         # RowCursor, memory, streaming (+ aio/ для async I/O)
   writers/         # base (Writer Protocol, GenerationResult), orm, bulk, copy
                    # (+ aio/ для async)
   generator.py     # тонкий оркестратор: schema → strategies → writer
@@ -66,7 +66,7 @@ src/synthic/
 ## Целевой DSL (редакция 2026-09-21)
 
 Публичная форма объявления генератора (принята владельцем; заменяет
-декорированные пустые методы и подклассы Refrigerator):
+декорированные пустые методы и подклассы источника):
 
 ```python
 from typing import Annotated
@@ -110,8 +110,10 @@ class OrderGen(Generator):
   утверждается в ARCHITECT фазы 3).
 - `Ref(...)` — единственная форма источника; имя поля однозначно маппится на
   колонку (legacy-правило совпадения имён атрибута и поля отменяется).
-- Legacy: `@field` / `@self_reference` над методами и подкласс `Refrigerator`
-  работают с `DeprecationWarning` один минор (0.x), затем удаляются.
+- Legacy: `@field` / `@self_reference` над методами работают с
+  `DeprecationWarning` один минор (0.x), затем удаляются. Подкласс
+  `Refrigerator` и `@field(source=...)` удалены в фазе 4 (библиотека ещё
+  не опубликована).
 
 ## Решения
 
@@ -173,23 +175,29 @@ class OrderGen(Generator):
 
 - Публичная форма — инлайн-конфиг `Ref(User.id, mode="streaming", unique=True,
   batch_size=..., how_many=..., query=...)` в Annotated-поле генератора.
-  Подкласс `Refrigerator` — deprecated-алиас на один минор.
+  Подкласс `Refrigerator` удалён в фазе 4 (не deprecated-алиас): библиотека
+  ещё не используется.
 - Движок (memory / streaming-keyset) — внутренний, живёт в `sources/`;
-  разделяется на Memory/Streaming с общим базовым.
+  один `RowCursor`, режимы отличаются только чтением следующей страницы.
 - Семантика курсора: по умолчанию источник per-field (два FK на одну таблицу —
   два независимых курсора, без скрытой связности); общий курсор — только через
   явный именованный `Ref`, переиспользуемый в нескольких полях/генераторах.
-- Keyset: валидация ключа при `load()` (unique + NOT NULL, иначе понятная
-  ошибка).
-- Продвигаются только реально потреблённые источники (сейчас — все подряд на
-  каждую строку).
-- `how_many` не хардкодить (сейчас 100 в reference-стратегии).
+  Seed безымянного курсора — `seed + индекс поля` в `schema.order` (не `hash()`).
+- Keyset: для `mode="streaming"` валидация ключа при `load()` (первичный ключ
+  либо unique и NOT NULL, иначе `SynthicConfigError`). Memory ключ не
+  проверяет.
+- Продвигаются только реально потреблённые источники.
+- `how_many` берётся из `Ref`.
 
 ### D6. Async — sync core, async shell
 
 - Генерация значений — чистый sync, общий код для обоих миров.
-- `AsyncGenerator` / `AsyncRefrigerator` — только I/O-специализации поверх
-  `AsyncSession` (`writers/aio`, `sources/aio`; COPY через asyncpg).
+- Публичный async-вызов — `await OrderGen(...).save(async_session)` на том же
+  классе. `AsyncGenerator` — тонкая обёртка над тем же путём.
+  `sources/aio` — внутренний исполнитель SELECT. Публичного
+  `AsyncRefrigerator` нет. COPY — через asyncpg.
+- Async streaming предзагружает до `how_many` строк до генерации
+  (`O(how_many)` памяти). Для большого источника — sync `save()` в потоке.
 - Дублирование иерархий запрещено.
 
 ### D7. Ошибки
@@ -209,7 +217,7 @@ REVIEW; новая фаза — только с одобрения владел�
 | 1. Foundation | exceptions + алиасы; удаление core.py; RandomSource везде (включая selfref); типизированный GenerationContext; py.typed | детерминизм-тест зелёный |
 | 2. Writers (sync+async) | слой writers; no-commit дефолт; COPY на соединении сессии + экранирование; GenerationResult; async-варианты | integration: rollback откатывает всё (включая COPY); round-trip «грязных» данных |
 | 3. Schema+Strategies | `__init_subclass__` + `get_type_hints(include_extras=True)`; Annotated-DSL (`Field`/`SelfRef`/`@derived`); валидации; публичный Protocol; фиксы reference/selfref (TD-22, TD-23, selfref→PK); contrib geo/jsonb (ленивые импорты); deprecation `@field`/`@self_reference`; README на новую форму (TD-24) | ошибки конфигурации — при импорте; regression-тесты TD-22/TD-23; README Quick Start запускается |
-| 4. Sources (sync+async) | `Ref(...)` инлайн-конфиг; memory/streaming split; валидация keyset-ключа; фиксы advance/how_many; async-источник; deprecation подкласса `Refrigerator` | integration обоих режимов, sync и async |
+| 4. Sources (sync+async) | `Ref(...)` инлайн-конфиг; memory/streaming split; валидация keyset-ключа; фиксы advance/how_many; async `await gen.save(async_session)`; удаление подкласса `Refrigerator` | integration обоих режимов, sync и async |
 | 5. Release | матрица (requires-python ≥3.10, SA ≥2.0, ruff/mypy targets, убрать typing-extensions shim); CHANGELOG; GitHub Actions (matrix py × SA + postgres service); `python -m build` | зелёный CI, собранный wheel |
 
 ## Обязательные тест-кейсы корректности
@@ -228,7 +236,8 @@ REVIEW; новая фаза — только с одобрения владел�
   простой аннотацией (`age: int`) генерирует значение без TypeError
   (regression TD-23); legacy `@field` над методом работает и даёт
   `DeprecationWarning`.
-- Async: те же кейсы для AsyncGenerator/AsyncRefrigerator (pytest-asyncio).
+- Async: те же кейсы для `await Generator.save(async_session)` и
+  `AsyncGenerator` (pytest-asyncio).
 
 ## Definition of Done (production-ready)
 

@@ -15,7 +15,6 @@ from .exceptions import (
 from .fields import Field, FieldMeta, Ref, RowView, SelfRef, derived, field, self_reference
 from .generator import AsyncGenerator, Generator
 from .markers import NULL, FieldMode
-from .refrigerator import Refrigerator
 from .strategies import ValueStrategy, register_strategy
 from .writers import GenerationResult
 
@@ -24,7 +23,6 @@ __all__ = [
     "Generator",
     "AsyncGenerator",
     "GenerationResult",
-    "Refrigerator",
     "Field",
     "Ref",
     "SelfRef",

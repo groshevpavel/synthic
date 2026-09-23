@@ -109,7 +109,6 @@ def field(
     provider: str | None = None,
     *,
     unique: bool = False,
-    source: type[Any] | None = None,
     depends_on: list[str] | None = None,
     locale: str | None = None,
     nullable: bool = False,
@@ -121,7 +120,7 @@ def field(
 
     def decorator(fn_or_type: Any) -> Any:
         is_callable = callable(fn_or_type) and not isinstance(fn_or_type, type)
-        if is_callable and provider is None and source is None and geo_type is None and json_schema is None:
+        if is_callable and provider is None and geo_type is None and json_schema is None:
             raise SynthicConfigError(f"{fn_or_type.__name__}: use @derived for computed fields")
 
         warnings.warn(
@@ -130,15 +129,12 @@ def field(
             stacklevel=2,
         )
         mode = FieldMode.FAKER if provider is not None else FieldMode.DEFAULT
-        if source is not None:
-            mode = FieldMode.REFRIGERATOR
         meta = FieldMeta(
             name=fn_or_type.__name__ if is_callable else "",
             python_type=fn_or_type.__annotations__.get("return", str) if is_callable else fn_or_type,
             mode=mode,
             provider=provider,
             unique=unique,
-            source=source,
             depends_on=_coerce_depends(depends_on),
             callable_fn=None,
             locale=locale,
