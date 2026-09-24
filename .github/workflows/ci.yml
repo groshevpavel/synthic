@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.13"]
+        sqlalchemy: ["2.0.0", "latest"]
+    services:
+      postgres:
+        image: postgis/postgis:15-3.3
+        env:
+          POSTGRES_USER: synthic_test
+          POSTGRES_PASSWORD: synthic_test
+          POSTGRES_DB: synthic_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U synthic_test -d synthic_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://synthic_test:synthic_test@localhost:5432/synthic_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install
+        run: uv sync --all-extras --group dev --python ${{ matrix.python }}
+      - name: Pin SQLAlchemy 2.0.0
+        if: matrix.sqlalchemy == '2.0.0'
+        run: uv pip install "sqlalchemy==2.0.0"
+      - name: Upgrade SQLAlchemy to the latest 2.x
+        if: matrix.sqlalchemy == 'latest'
+        run: uv pip install -U "sqlalchemy>=2.0,<3"
+      - name: Test
+        run: uv run --no-sync --all-extras --group dev pytest tests
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install
+        run: uv sync --group dev --python 3.13
+      - name: Build sdist and wheel
+        run: uv run --no-sync --group dev python -m build
+      - name: Check distribution metadata
+        run: uv run --no-sync --group dev twine check dist/*

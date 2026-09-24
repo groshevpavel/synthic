@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import warnings
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, replace
 from dataclasses import field as dc_field
-from typing import Any, Callable
+from typing import Any
 
 from .exceptions import SynthicConfigError
 from .markers import NULL, FieldMode

@@ -6,11 +6,7 @@
 
 | ID | Что | Почему оставили | Куда |
 |---|---|---|---|
-| TD-01 | `requires-python >= 3.9`, `sqlalchemy>=1.4`, ruff `target-version = py39`, shim `typing-extensions` | Матрица версий — фаза 5. `mypy python_version` уже 3.10 | Фаза 5 |
-| TD-10 | Нет CHANGELOG, GitHub Actions | Фаза 5 | Фаза 5 |
-| TD-12 | `ignore_missing_imports = true` в mypy | Ослабление strict; не ужесточать до матрицы extras | Фаза 5 / по необходимости |
 | TD-13 | `AGENTS.md` в `.gitignore` | Намеренно локальный файл агента | Когда решим публиковать процесс |
-| TD-14 | `Dockerfile.test` ставит pytest через pip, без testcontainers | Образ рассчитан на `DATABASE_URL` из compose | Фаза 5 CI |
 | TD-15 | Coverage ~97%; недобитые ветки — defensive (`__model__ is None` после проверки, abstract `pass`, fallback driver conn) | Не опускали гейт 90 | по месту |
 | TD-17 | Часть unit-тестов читает приватные `_rng` / `_worker_id` / `_data` | Дешёвые контракты на внутренности | по месту |
 | TD-25 | `register_strategy` пишет в процессный список без unregister | MINOR ревью фазы 3; тест `zzz_custom` узкий, но состояние течёт | фаза 4 / по месту |
@@ -19,7 +15,14 @@
 | TD-28 | `python_type` у кастомного TypeDecorator может бросить `NotImplementedError` | INFO ревью фазы 3, edge case | по месту |
 | TD-29 | `generate_row` пишет в `_values` и `context.row` — это один dict | INFO ревью фазы 3, поведение верное | по месту |
 | TD-30 | `generate_row()` / `generate_model()` с `AsyncSession` на генераторе, но без `save()`, не предзагружает `Ref`: sync-путь отбрасывает async-сессию | INFO ревью фазы 4; рабочий путь — `await gen.save(async_session)` | по месту |
-| TD-31 | Два async-входа: overload `Generator.save(AsyncSession)` и обёртка `AsyncGenerator` | Кандидат на deprecation `AsyncGenerator` в фазе 5 | Фаза 5, решение владельца |
+
+## Закрыто в фазе 5
+
+- TD-01 — `requires-python >= 3.10`, SQLAlchemy `>=2.0`, ruff `target-version = py310`, shim `typing-extensions` убран
+- TD-12 — `ignore_missing_imports` снят: mypy и pre-push идут с `--all-extras`. У shapely нет `py.typed`, поэтому импорт `shapely.geometry` остаётся с `type: ignore[import-untyped]`
+- TD-10 — `CHANGELOG.md` и GitHub Actions (Python 3.10/3.13 × SQLAlchemy 2.0.0/latest, PostGIS service)
+- TD-14 — `Dockerfile.test` ставит зависимости через `uv sync`; Postgres приходит из `DATABASE_URL`
+- TD-31 — `AsyncGenerator` удалён; async-вход один: `await Generator.save(async_session)`
 
 ## Закрыто в фазе 4
 

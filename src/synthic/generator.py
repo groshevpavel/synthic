@@ -335,34 +335,6 @@ class Generator:
         return table, columns
 
 
-class AsyncGenerator:
-    """Async I/O shell around a sync Generator instance."""
-
-    def __init__(self, generator: Generator) -> None:
-        self._generator = generator
-
-    async def save(
-        self,
-        session: AsyncSession,
-        count: int | None = None,
-        strategy: str = "orm",
-        batch_size: int = 1000,
-        dry_run: bool = False,
-        *,
-        commit: bool = False,
-        checkpoint_every: int | None = None,
-    ) -> GenerationResult:
-        return await self._generator._save_async(
-            session,
-            count=count,
-            strategy=strategy,
-            batch_size=batch_size,
-            dry_run=dry_run,
-            commit=commit,
-            checkpoint_every=checkpoint_every,
-        )
-
-
 def bind_run_session(generator: Generator, session: Session | AsyncSession) -> None:
     """Point this run at the session passed to save(), including Ref cursors."""
     generator._session = session

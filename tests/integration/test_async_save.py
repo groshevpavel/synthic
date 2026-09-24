@@ -1,4 +1,4 @@
-"""AsyncGenerator save: same D1 contract on AsyncSession."""
+"""await Generator.save(async_session): same D1 contract on AsyncSession."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from typing import Annotated
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from synthic import AsyncGenerator, Field, Generator
+from synthic import Field, Generator
 from tests.conftest import Product, User
 
 
@@ -31,7 +31,7 @@ async def _count(session: AsyncSession, model: type) -> int:
 
 
 async def test_async_orm_without_commit_rolls_back(async_session) -> None:
-    result = await AsyncGenerator(_UserGen(how_many=3, seed=11)).save(async_session, strategy="orm")
+    result = await _UserGen(how_many=3, seed=11).save(async_session, strategy="orm")
     assert result.rows == 3
     assert await _count(async_session, User) == 3
     await async_session.rollback()
@@ -43,7 +43,7 @@ async def test_async_orm_without_commit_rolls_back(async_session) -> None:
 
 
 async def test_async_orm_commit_true_persists(async_session) -> None:
-    result = await AsyncGenerator(_UserGen(how_many=3, seed=12)).save(async_session, strategy="orm", commit=True)
+    result = await _UserGen(how_many=3, seed=12).save(async_session, strategy="orm", commit=True)
     assert result.rows == 3
     other = AsyncSession(async_session.bind)
     try:
@@ -53,7 +53,7 @@ async def test_async_orm_commit_true_persists(async_session) -> None:
 
 
 async def test_async_copy_without_commit_rolls_back(async_session) -> None:
-    await AsyncGenerator(_ProductGen(how_many=4, seed=13)).save(async_session, strategy="copy", batch_size=2)
+    await _ProductGen(how_many=4, seed=13).save(async_session, strategy="copy", batch_size=2)
     await async_session.rollback()
     other = AsyncSession(async_session.bind)
     try:
@@ -63,9 +63,7 @@ async def test_async_copy_without_commit_rolls_back(async_session) -> None:
 
 
 async def test_async_copy_commit_true_persists(async_session) -> None:
-    result = await AsyncGenerator(_ProductGen(how_many=4, seed=14)).save(
-        async_session, strategy="copy", batch_size=2, commit=True
-    )
+    result = await _ProductGen(how_many=4, seed=14).save(async_session, strategy="copy", batch_size=2, commit=True)
     assert result.rows == 4
     other = AsyncSession(async_session.bind)
     try:

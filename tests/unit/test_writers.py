@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-from typing import Annotated, get_type_hints
+import inspect
+from typing import Annotated
 from unittest.mock import AsyncMock, Mock
 
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from synthic import AsyncGenerator, Field, GenerationResult, Generator
+from synthic import Field, GenerationResult, Generator
 from synthic import generator as generator_mod
 from synthic.exceptions import SynthicConfigError, SynthicError
 from synthic.writers.base import model_row, next_chunk_size, validate_write_options
@@ -23,9 +24,23 @@ class _UserGen(Generator):
     age: Annotated[int, Field(provider="pyint")]
 
 
-def test_async_save_session_is_typed_as_async_session() -> None:
-    hints = get_type_hints(AsyncGenerator.save)
-    assert hints["session"] is AsyncSession
+def _async_session() -> AsyncSession:
+    """Real AsyncSession so save() takes the async path; I/O methods are mocks."""
+    session = object.__new__(AsyncSession)
+    double = AsyncMock()
+    session.add = Mock()
+    session.flush = double.flush
+    session.commit = double.commit
+    session.execute = double.execute
+    session.connection = double.connection
+    session.rollback = double.rollback
+    return session
+
+
+def test_save_on_async_session_returns_a_coroutine() -> None:
+    pending = _UserGen(how_many=1, seed=1).save(_async_session(), dry_run=True)
+    assert inspect.iscoroutine(pending)
+    pending.close()
 
 
 def test_generation_result_is_frozen() -> None:
@@ -132,12 +147,6 @@ def test_save_orm_checkpoint_commits_each_chunk() -> None:
     assert session.commit.call_count == 2
 
 
-def test_async_generator_wraps_instance() -> None:
-    gen = _UserGen(how_many=1, seed=1)
-    wrapper = AsyncGenerator(gen)
-    assert wrapper._generator is gen
-
-
 def test_model_row_skips_missing_and_none_pk() -> None:
     table = User.__table__
     row = model_row(User(name="n", email="e@x.y", age=1), table)
@@ -208,9 +217,9 @@ def test_save_copy_uses_session_connection_and_does_not_commit() -> None:
 
 @pytest.mark.asyncio
 async def test_async_save_orm_does_not_commit() -> None:
-    session = AsyncMock()
+    session = _async_session()
     session.add = Mock()
-    result = await AsyncGenerator(_UserGen(how_many=2, seed=7)).save(session, strategy="orm")
+    result = await _UserGen(how_many=2, seed=7).save(session, strategy="orm")
     assert result.rows == 2
     session.flush.assert_awaited()
     session.commit.assert_not_awaited()
@@ -218,8 +227,8 @@ async def test_async_save_orm_does_not_commit() -> None:
 
 @pytest.mark.asyncio
 async def test_async_dry_run_returns_rows() -> None:
-    session = AsyncMock()
-    result = await AsyncGenerator(_UserGen(how_many=3, seed=8)).save(session, dry_run=True)
+    session = _async_session()
+    result = await _UserGen(how_many=3, seed=8).save(session, dry_run=True)
     assert result.rows == 3
     assert result.batches == 0
     session.commit.assert_not_awaited()
@@ -228,13 +237,13 @@ async def test_async_dry_run_returns_rows() -> None:
 @pytest.mark.asyncio
 async def test_async_unknown_strategy_raises() -> None:
     with pytest.raises(SynthicError, match="Unknown strategy"):
-        await AsyncGenerator(_UserGen(how_many=1, seed=1)).save(AsyncMock(), strategy="nope")
+        await _UserGen(how_many=1, seed=1).save(_async_session(), strategy="nope")
 
 
 @pytest.mark.asyncio
 async def test_async_save_bulk_does_not_commit() -> None:
-    session = AsyncMock()
-    result = await AsyncGenerator(_UserGen(how_many=2, seed=9)).save(session, strategy="bulk")
+    session = _async_session()
+    result = await _UserGen(how_many=2, seed=9).save(session, strategy="bulk")
     assert result.rows == 2
     session.execute.assert_awaited()
     session.commit.assert_not_awaited()
@@ -247,10 +256,10 @@ async def test_async_save_copy_uses_session_connection() -> None:
     raw.driver_connection = driver
     sa_conn = AsyncMock()
     sa_conn.get_raw_connection = AsyncMock(return_value=raw)
-    session = AsyncMock()
+    session = _async_session()
     session.connection = AsyncMock(return_value=sa_conn)
 
-    result = await AsyncGenerator(_UserGen(how_many=2, seed=10)).save(session, strategy="copy")
+    result = await _UserGen(how_many=2, seed=10).save(session, strategy="copy")
     assert result.rows == 2
     driver.copy_to_table.assert_awaited()
     session.commit.assert_not_awaited()
@@ -262,26 +271,22 @@ async def test_async_copy_requires_asyncpg() -> None:
     raw.driver_connection = object()
     sa_conn = AsyncMock()
     sa_conn.get_raw_connection = AsyncMock(return_value=raw)
-    session = AsyncMock()
+    session = _async_session()
     session.connection = AsyncMock(return_value=sa_conn)
     with pytest.raises(SynthicError, match="asyncpg"):
-        await AsyncGenerator(_UserGen(how_many=1, seed=1)).save(session, strategy="copy")
+        await _UserGen(how_many=1, seed=1).save(session, strategy="copy")
 
 
 @pytest.mark.asyncio
 async def test_async_orm_and_bulk_checkpoint() -> None:
-    session = AsyncMock()
+    session = _async_session()
     session.add = Mock()
-    orm = await AsyncGenerator(_UserGen(how_many=4, seed=16)).save(
-        session, strategy="orm", commit=True, checkpoint_every=2
-    )
+    orm = await _UserGen(how_many=4, seed=16).save(session, strategy="orm", commit=True, checkpoint_every=2)
     assert orm.rows == 4
     assert session.commit.await_count == 2
 
-    session = AsyncMock()
-    bulk = await AsyncGenerator(_UserGen(how_many=4, seed=17)).save(
-        session, strategy="bulk", commit=True, checkpoint_every=2
-    )
+    session = _async_session()
+    bulk = await _UserGen(how_many=4, seed=17).save(session, strategy="bulk", commit=True, checkpoint_every=2)
     assert bulk.rows == 4
     assert session.commit.await_count == 2
 
@@ -293,11 +298,9 @@ async def test_async_copy_checkpoint() -> None:
     raw.driver_connection = driver
     sa_conn = AsyncMock()
     sa_conn.get_raw_connection = AsyncMock(return_value=raw)
-    session = AsyncMock()
+    session = _async_session()
     session.connection = AsyncMock(return_value=sa_conn)
-    result = await AsyncGenerator(_UserGen(how_many=4, seed=18)).save(
-        session, strategy="copy", commit=True, checkpoint_every=2
-    )
+    result = await _UserGen(how_many=4, seed=18).save(session, strategy="copy", commit=True, checkpoint_every=2)
     assert result.rows == 4
     assert session.commit.await_count == 2
 
@@ -305,7 +308,7 @@ async def test_async_copy_checkpoint() -> None:
 @pytest.mark.asyncio
 async def test_async_checkpoint_without_commit_raises() -> None:
     with pytest.raises(SynthicConfigError):
-        await AsyncGenerator(_UserGen(how_many=1, seed=1)).save(AsyncMock(), checkpoint_every=1)
+        await _UserGen(how_many=1, seed=1).save(_async_session(), checkpoint_every=1)
 
 
 @pytest.mark.asyncio
@@ -324,7 +327,7 @@ async def test_async_save_does_not_touch_generator_privates(monkeypatch: pytest.
 
     monkeypatch.setattr(generator_mod, "prepare_save", _prepare)
     monkeypatch.setattr(generator_mod, "write_target", _target)
-    result = await AsyncGenerator(_UserGen(how_many=1, seed=1)).save(AsyncMock(), dry_run=False)
+    result = await _UserGen(how_many=1, seed=1).save(_async_session(), dry_run=False)
     assert seen == {"prepare": True}
     assert result.rows == 1
     assert result.batches == 0

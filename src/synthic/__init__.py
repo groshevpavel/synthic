@@ -13,7 +13,7 @@ from .exceptions import (
     SynthicTypeError,
 )
 from .fields import Field, FieldMeta, Ref, RowView, SelfRef, derived, field, self_reference
-from .generator import AsyncGenerator, Generator
+from .generator import Generator
 from .markers import NULL, FieldMode
 from .strategies import ValueStrategy, register_strategy
 from .writers import GenerationResult
@@ -21,7 +21,6 @@ from .writers import GenerationResult
 __version__ = "0.1.0"
 __all__ = [
     "Generator",
-    "AsyncGenerator",
     "GenerationResult",
     "Field",
     "Ref",

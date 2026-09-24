@@ -18,7 +18,8 @@ class GeoStrategy:
 
     def generate(self, meta: FieldMeta, column: Column[Any] | None, context: GenerationContext) -> Any:
         del column
-        from shapely.geometry import Point, Polygon
+        # shapely has no py.typed; types-shapely is not a project dependency.
+        from shapely.geometry import Point, Polygon  # type: ignore[import-untyped]
 
         rng = context.random
         if meta.geo_type == "polygon":

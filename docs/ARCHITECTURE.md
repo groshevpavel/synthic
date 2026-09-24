@@ -193,8 +193,7 @@ class OrderGen(Generator):
 
 - Генерация значений — чистый sync, общий код для обоих миров.
 - Публичный async-вызов — `await OrderGen(...).save(async_session)` на том же
-  классе. `AsyncGenerator` — тонкая обёртка над тем же путём.
-  `sources/aio` — внутренний исполнитель SELECT. Публичного
+  классе. `sources/aio` — внутренний исполнитель SELECT. Публичного
   `AsyncRefrigerator` нет. COPY — через asyncpg.
 - Async streaming предзагружает до `how_many` строк до генерации
   (`O(how_many)` памяти). Для большого источника — sync `save()` в потоке.
@@ -236,8 +235,7 @@ REVIEW; новая фаза — только с одобрения владел�
   простой аннотацией (`age: int`) генерирует значение без TypeError
   (regression TD-23); legacy `@field` над методом работает и даёт
   `DeprecationWarning`.
-- Async: те же кейсы для `await Generator.save(async_session)` и
-  `AsyncGenerator` (pytest-asyncio).
+- Async: те же кейсы для `await Generator.save(async_session)` (pytest-asyncio).
 
 ## Definition of Done (production-ready)
 

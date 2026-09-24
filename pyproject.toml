@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "Synthetic Data Generator for PostgreSQL with streaming and bulk operations"
 readme = "README.md"
 license = "MIT"
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 authors = [
     { name = "Synthic Team", email = "team@synthic.dev" },
 ]
@@ -18,23 +18,20 @@ classifiers = [
     "Intended Audience :: Developers",
     "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.9",
     "Programming Language :: Python :: 3.10",
-    "Programming Language :: Python :: 3.11",
-    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Topic :: Database",
     "Topic :: Software Development :: Testing",
 ]
 
 dependencies = [
-    "sqlalchemy>=1.4.0",
+    "sqlalchemy>=2.0.0",
     "faker>=18.0.0",
-    "typing-extensions>=4.0.0; python_version<'3.11'",
 ]
 
 [project.optional-dependencies]
 postgres = ["psycopg2-binary>=2.9.0", "geoalchemy2>=0.14.0", "shapely>=2.0.0"]
-async = ["sqlalchemy[asyncio]>=1.4.0", "asyncpg>=0.28.0"]
+async = ["sqlalchemy[asyncio]>=2.0.0", "asyncpg>=0.28.0"]
 
 [dependency-groups]
 dev = [
@@ -45,15 +42,24 @@ dev = [
     "ruff>=0.1.0",
     "pre-commit>=3.0.0",
     "testcontainers>=4.8.0",
+    "build>=1.2.0",
+    "twine>=5.0.0",
 ]
 
 [project.urls]
-Homepage = "https://github.com/synthic-team/synthic"
-Repository = "https://github.com/synthic-team/synthic"
-Documentation = "https://github.com/synthic-team/synthic#readme"
+Homepage = "https://github.com/groshevpavel/synthic"
+Repository = "https://github.com/groshevpavel/synthic"
+Documentation = "https://github.com/groshevpavel/synthic#readme"
+
+[tool.uv]
+environments = [
+    "python_full_version >= '3.10' and python_full_version < '3.11'",
+    "python_full_version >= '3.13' and python_full_version < '3.14'",
+]
+fork-strategy = "requires-python"
 
 [tool.ruff]
-target-version = "py39"
+target-version = "py310"
 line-length = 120
 
 [tool.ruff.lint]
@@ -69,7 +75,6 @@ warn_unreachable = true
 enable_error_code = ["ignore-without-code"]
 warn_return_any = true
 warn_unused_ignores = true
-ignore_missing_imports = true
 exclude = '(^|/)(build|dist|\.venv|venv|\.tox|\.mypy_cache)/'
 
 [tool.pytest.ini_options]

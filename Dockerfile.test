@@ -1,11 +1,15 @@
-FROM python:3.11-slim
+FROM python:3.13-slim
+
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
 
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends gcc libpq-dev \
     && rm -rf /var/lib/apt/lists/*
 
-COPY pyproject.toml README.md ./
+COPY pyproject.toml README.md uv.lock ./
 COPY src ./src
-RUN pip install -e ".[postgres]" pytest pytest-cov pytest-asyncio
+RUN uv sync --frozen --all-extras --group dev
 
 COPY . .
+ENV PATH="/app/.venv/bin:$PATH"
+CMD ["pytest", "-v", "--cov=synthic", "--cov-report=term-missing"]

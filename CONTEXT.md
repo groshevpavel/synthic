@@ -13,7 +13,6 @@
 ## Стек (зафиксирован)
 
 - Python ≥3.10, SQLAlchemy ≥2.0 (sync + async), Faker ≥18
-  (в `pyproject.toml` пока 3.9 / SA 1.4 — TD-01, фаза 5)
 - pytest + pytest-cov (гейт 90%), pytest-asyncio, ruff, mypy strict
 - pre-commit: ruff на pre-commit; mypy + pyscn на pre-push — конфиг в AGENTS.md
 - hatchling, src-layout (`src/synthic`), uv.lock; dev-deps в `[dependency-groups]`
@@ -46,19 +45,18 @@
 живёт в `context.refrigerator_cache` по `id(ref)`; плохая локаль и провайдеры
 в `json_schema` — `SynthicConfigError`.
 
-Фаза 4 (Sources) — REVIEW: условный аппрув закрыт, ждёт «коммить».
-Движок в `sources/` (`RowCursor`). Публичный источник — только `Ref(...)`.
-Подкласс `Refrigerator` и `@field(source=...)` удалены. Async:
-`await OrderGen(...).save(async_session)`; `AsyncGenerator` — обёртка над тем
-же путём. Streaming-ключ проверяется при `load()` (`SynthicConfigError`, если
-не PK и не unique+NOT NULL). `how_many` из `Ref`. Advance только у курсора,
-который строка уже читала. Безымянный курсор сеется как `seed + индекс поля`
-в `schema.order`. Async streaming предзагружает до `how_many` строк.
-TD-06 закрыт. TD-30 и TD-31 открыты (INFO ревью). TD-25..29 не в этой фазе.
-Прогон: **203 passed**, coverage **97.44%** (`env -u DATABASE_URL`).
-ruff=0, mypy strict=0, pre-commit оба stage зелёные.
+Фаза 4 закоммичена (`2b5ddb3`): движок в `sources/` (`RowCursor`), публичный
+источник — только `Ref(...)`, `Refrigerator` удалён. Async —
+`await OrderGen(...).save(async_session)`. Streaming-ключ проверяется при
+`load()`. Безымянный курсор сеется как `seed + индекс поля`. Прогон фазы 4:
+**203 passed**, coverage **97.44%**.
 
-Черновик breaking-заметок: `docs/UNRELEASED.md`. `CHANGELOG.md` — фаза 5.
+Фаза 5 (Release) — этот коммит. Версия 0.1.0. URL —
+`github.com/groshevpavel/synthic`. CI: Python 3.10 и 3.13 × SQLAlchemy 2.0.0
+и последний 2.x, Postgres `postgis/postgis:15-3.3`, `twine check` после сборки.
+`AsyncGenerator` удалён. Прогон: **202 passed**, coverage **97.43%**.
+ruff=0, mypy strict=0 без `ignore_missing_imports` (`--all-extras`).
+TD-01, TD-10, TD-12, TD-14, TD-31 закрыты. Push не делали.
 
 ## Журнал фаз
 
@@ -96,7 +94,7 @@ ruff=0, mypy strict=0, pre-commit оба stage зелёные.
 
 ## Публичный API сейчас (`synthic.__all__`)
 
-`Generator`, `AsyncGenerator`, `GenerationResult`, `Field`,
+`Generator`, `GenerationResult`, `Field`,
 `Ref`, `SelfRef`, `derived`, `RowView`, `ValueStrategy`, `register_strategy`,
 `field`, `self_reference`, `NULL`, `FieldMode`, `FieldMeta`, канонические
 `Synthic*`, deprecated `Syntic*` (включая `SynticRuntimeError`).

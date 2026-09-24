@@ -72,8 +72,6 @@ Async I/O uses the same generator class:
 await UserGen(how_many=1000, seed=42).save(async_session, strategy="copy")
 ```
 
-`AsyncGenerator(UserGen(...)).save(async_session)` is the same path.
-
 Async streaming (`Ref(..., mode="streaming")`) preloads up to `how_many` rows before generation, so memory use is `O(how_many)`. For a large source, call sync `save()` in a thread.
 
 ## Architecture

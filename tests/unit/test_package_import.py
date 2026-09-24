@@ -7,15 +7,14 @@ import pytest
 
 def test_synthic_package_imports() -> None:
     import synthic
-    from synthic import AsyncGenerator, GenerationResult, Generator, field
+    from synthic import GenerationResult, Generator, field
 
     assert Generator is not None
-    assert AsyncGenerator is not None
     assert GenerationResult is not None
     assert field is not None
-    removed = "Refrigerator"
-    with pytest.raises(AttributeError):
-        getattr(synthic, removed)
+    for removed in ("Refrigerator", "AsyncGenerator"):
+        with pytest.raises(AttributeError):
+            getattr(synthic, removed)
 
 
 def test_legacy_core_module_is_removed() -> None:
