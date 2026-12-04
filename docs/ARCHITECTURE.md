@@ -20,11 +20,15 @@ D1–D7 — только через [CHALLENGE] с явным одобрение
 ## Инварианты идеи (сохраняются)
 
 - Декларативный DSL поверх SQLAlchemy-моделей: наследник `Generator` с
-  `__model__`, декоратор `@field`, аннотации типов.
+  `__model__`, Annotated-поля (`Field` / `Ref` / `SelfRef`), `@derived`.
 - `Ref(...)` — источник существующих данных для FK (memory + streaming).
 - Три стратегии записи: ORM / bulk insert / PostgreSQL COPY.
 - Топологическое разрешение зависимостей полей; self-reference деревья.
 - PostGIS, thread-safety, детерминизм по seed, mypy strict.
+- Граница продукта (2026-09-24, владелец): synthic работает только с
+  существующими SQLAlchemy-моделями. Нет моделей → библиотека не подходит.
+  Никакой reflection-генерации моделей из живой БД и никакого Table-mode
+  в ядре — это территория sqlacodegen и подобных инструментов.
 
 ## Зафиксированный стек
 
@@ -218,6 +222,7 @@ REVIEW; новая фаза — только с одобрения владел�
 | 3. Schema+Strategies | `__init_subclass__` + `get_type_hints(include_extras=True)`; Annotated-DSL (`Field`/`SelfRef`/`@derived`); валидации; публичный Protocol; фиксы reference/selfref (TD-22, TD-23, selfref→PK); contrib geo/jsonb (ленивые импорты); deprecation `@field`/`@self_reference`; README на новую форму (TD-24) | ошибки конфигурации — при импорте; regression-тесты TD-22/TD-23; README Quick Start запускается |
 | 4. Sources (sync+async) | `Ref(...)` инлайн-конфиг; memory/streaming split; валидация keyset-ключа; фиксы advance/how_many; async `await gen.save(async_session)`; удаление подкласса `Refrigerator` | integration обоих режимов, sync и async |
 | 5. Release | матрица (requires-python ≥3.10, SA ≥2.0, ruff/mypy targets, убрать typing-extensions shim); CHANGELOG; GitHub Actions (matrix py × SA + postgres service); `python -m build` | зелёный CI, собранный wheel |
+| 6. CLI (codegen + run) | `synthic codegen --models pkg.models`: инспектор моделей → IR → цепочка эвристик → эмиттер; точно из метаданных: FK→`Ref`, self-FK→`SelfRef`, unique/nullable, пропуск autoincrement PK; провайдеры — эвристики с `# TODO: review`; контракт: сгенерированный код импортируется (exec-тест). `synthic run`: топо-порядок генераторов по FK, no-commit по умолчанию (D1). argparse (stdlib), entry point `[project.scripts]`, пометка experimental. Без reflection БД и без Table-mode (граница продукта) | unit: codegen по тестовым моделям без БД + exec результата; integration: codegen → run на testcontainers, счётчики строк и FK-целостность |
 
 ## Обязательные тест-кейсы корректности
 

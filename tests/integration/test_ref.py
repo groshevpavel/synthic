@@ -29,7 +29,9 @@ class _DualGen(Generator):
     seller_id: Annotated[int, _SHARED_USERS]
 
 
-def test_ref_save_without_constructor_session(session: Session, sample_users: list[User]) -> None:
+def test_ref_save_without_constructor_session(
+    session: Session, sample_users: list[User]
+) -> None:
     class OrderGen(Generator):
         __model__ = Order
         user_id: Annotated[int, Ref(User.id, how_many=10)]
@@ -46,7 +48,9 @@ def test_ref_save_without_constructor_session(session: Session, sample_users: li
 def test_ref_streaming_save(session: Session, sample_users: list[User]) -> None:
     class OrderGen(Generator):
         __model__ = Order
-        user_id: Annotated[int, Ref(User.id, mode="streaming", batch_size=1, how_many=10)]
+        user_id: Annotated[
+            int, Ref(User.id, mode="streaming", batch_size=1, how_many=10)
+        ]
         amount: Annotated[float, Field(provider="pyfloat")]
 
     OrderGen(how_many=3, seed=2).save(session, strategy="orm")
@@ -56,7 +60,9 @@ def test_ref_streaming_save(session: Session, sample_users: list[User]) -> None:
     assert {order.user_id for order in orders} <= ids
 
 
-def test_named_ref_shares_one_cursor_across_fields(session: Session, sample_users: list[User]) -> None:
+def test_named_ref_shares_one_cursor_across_fields(
+    session: Session, sample_users: list[User]
+) -> None:
     _DualGen(how_many=8, seed=3).save(session, strategy="orm")
     rows = session.query(DualOrder).all()
     ids = {user.id for user in sample_users}
@@ -65,7 +71,9 @@ def test_named_ref_shares_one_cursor_across_fields(session: Session, sample_user
     assert {row.buyer_id for row in rows} <= ids
 
 
-def test_streaming_non_unique_key_is_config_error(session: Session, sample_users: list[User]) -> None:
+def test_streaming_non_unique_key_is_config_error(
+    session: Session, sample_users: list[User]
+) -> None:
     del sample_users
 
     class OrderGen(Generator):
@@ -87,7 +95,9 @@ def test_streaming_empty_source_writes_nothing(session: Session) -> None:
     assert session.query(Order).count() == 0
 
 
-def test_streaming_nullable_key_is_config_error(session: Session, sample_users: list[User]) -> None:
+def test_streaming_nullable_key_is_config_error(
+    session: Session, sample_users: list[User]
+) -> None:
     del sample_users
 
     class OrderGen(Generator):
@@ -98,10 +108,14 @@ def test_streaming_nullable_key_is_config_error(session: Session, sample_users: 
         OrderGen(how_many=1, seed=1).save(session)
 
 
-def test_streaming_how_many_limits_rows(session: Session, sample_users: list[User]) -> None:
+def test_streaming_how_many_limits_rows(
+    session: Session, sample_users: list[User]
+) -> None:
     class OrderGen(Generator):
         __model__ = Order
-        user_id: Annotated[int, Ref(User.id, mode="streaming", how_many=2, batch_size=1)]
+        user_id: Annotated[
+            int, Ref(User.id, mode="streaming", how_many=2, batch_size=1)
+        ]
         amount: Annotated[float, Field(provider="pyfloat")]
 
     result = OrderGen(how_many=5, seed=1).save(session)
@@ -124,7 +138,9 @@ class _AsyncStreamOrder(Generator):
 
 
 @pytest.mark.parametrize("gen_cls", [_AsyncMemoryOrder, _AsyncStreamOrder])
-async def test_async_save_loads_ref(async_session, gen_cls: type[Generator]) -> None:
+async def test_async_save_loads_ref(
+    async_session, gen_cls: type[Generator]
+) -> None:
     async_session.add_all(
         [
             User(name="Alice", email="alice-async@test.com", age=30),
@@ -134,7 +150,10 @@ async def test_async_save_loads_ref(async_session, gen_cls: type[Generator]) -> 
     )
     await async_session.commit()
     result = await gen_cls(how_many=3, seed=4).save(async_session)
-    ids = {row[0] for row in (await async_session.execute(User.__table__.select())).all()}
+    ids = {
+        row[0]
+        for row in (await async_session.execute(User.__table__.select())).all()
+    }
     orders = (await async_session.execute(Order.__table__.select())).all()
     assert result.rows == 3
     assert {row.user_id for row in orders} <= ids

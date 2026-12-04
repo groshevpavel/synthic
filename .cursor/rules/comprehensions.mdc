@@ -1,0 +1,35 @@
+---
+description: One clause per line in src/synthic comprehensions, kept with fmt: skip
+globs: src/synthic/**/*.py
+alwaysApply: false
+---
+
+# Comprehensions
+
+Скоуп: только `src/synthic/`. В `tests/` не применять. `ruff format` при длине 80 схлопывает короткое выражение в одну строку, поэтому оператор заканчивается на `# fmt: skip`.
+
+```python
+# GOOD
+by_table = {
+    model.__tablename__: model
+    for model in models
+}  # fmt: skip
+
+names = [
+    company.name
+    for company in companies
+    if company.name is not None
+]  # fmt: skip
+
+# BAD — format схлопнет, и пропуск не на последней строке оператора
+names = [
+    company.name
+    for company in companies
+    if company.name is not None
+]
+```
+
+- Элемент или значение — своя строка. `for` — следующая. `if` — строка после `for`.
+- `# fmt: skip` стоит на последней строке оператора. Пропуск только на внутренней `],` форматтер не удерживает.
+- Выражение из одной клаузы тоже рвётся: элемент, затем `for`.
+- Не использовать `# fmt: off` / `# fmt: on`.

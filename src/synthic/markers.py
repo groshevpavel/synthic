@@ -12,6 +12,7 @@ class _NullType:
     def __new__(cls) -> "_NullType":
         if cls._instance is None:
             cls._instance = super().__new__(cls)
+
         return cls._instance
 
     def __repr__(self) -> str:

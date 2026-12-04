@@ -31,7 +31,9 @@ class _LocaleUserGen(Generator):
 
 
 def _user_rows(seed: int, worker_id: int = 0) -> list[tuple[str, str, int]]:
-    models = list(_UserGen(how_many=8, seed=seed, worker_id=worker_id).yield_models())
+    models = list(
+        _UserGen(how_many=8, seed=seed, worker_id=worker_id).yield_models()
+    )
     return [(m.name, m.email, m.age) for m in models]
 
 
@@ -53,7 +55,9 @@ def test_worker_id_changes_stream() -> None:
 
 
 def test_selfref_parent_ids_replay() -> None:
-    meta = FieldMeta(name="parent_id", mode=FieldMode.SELF_REF, null_probability=0.4)
+    meta = FieldMeta(
+        name="parent_id", mode=FieldMode.SELF_REF, null_probability=0.4
+    )
     strategy = SelfReferenceStrategy()
 
     def parent_ids(seed: int) -> list[object]:

@@ -18,8 +18,14 @@ class EnumStrategy:
             return False
         return isinstance(column.type, SQLEnum)
 
-    def generate(self, meta: FieldMeta, column: Column[Any] | None, context: GenerationContext) -> Any:
+    def generate(
+        self,
+        meta: FieldMeta,
+        column: Column[Any] | None,
+        context: GenerationContext,
+    ) -> Any:
         del meta
         if column is None or not isinstance(column.type, SQLEnum):
             return None
+
         return context.random.choice(list(column.type.enums))

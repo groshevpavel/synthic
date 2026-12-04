@@ -31,7 +31,9 @@ async def _count(session: AsyncSession, model: type) -> int:
 
 
 async def test_async_orm_without_commit_rolls_back(async_session) -> None:
-    result = await _UserGen(how_many=3, seed=11).save(async_session, strategy="orm")
+    result = await _UserGen(how_many=3, seed=11).save(
+        async_session, strategy="orm"
+    )
     assert result.rows == 3
     assert await _count(async_session, User) == 3
     await async_session.rollback()
@@ -43,7 +45,9 @@ async def test_async_orm_without_commit_rolls_back(async_session) -> None:
 
 
 async def test_async_orm_commit_true_persists(async_session) -> None:
-    result = await _UserGen(how_many=3, seed=12).save(async_session, strategy="orm", commit=True)
+    result = await _UserGen(how_many=3, seed=12).save(
+        async_session, strategy="orm", commit=True
+    )
     assert result.rows == 3
     other = AsyncSession(async_session.bind)
     try:
@@ -53,7 +57,9 @@ async def test_async_orm_commit_true_persists(async_session) -> None:
 
 
 async def test_async_copy_without_commit_rolls_back(async_session) -> None:
-    await _ProductGen(how_many=4, seed=13).save(async_session, strategy="copy", batch_size=2)
+    await _ProductGen(how_many=4, seed=13).save(
+        async_session, strategy="copy", batch_size=2
+    )
     await async_session.rollback()
     other = AsyncSession(async_session.bind)
     try:
@@ -63,7 +69,9 @@ async def test_async_copy_without_commit_rolls_back(async_session) -> None:
 
 
 async def test_async_copy_commit_true_persists(async_session) -> None:
-    result = await _ProductGen(how_many=4, seed=14).save(async_session, strategy="copy", batch_size=2, commit=True)
+    result = await _ProductGen(how_many=4, seed=14).save(
+        async_session, strategy="copy", batch_size=2, commit=True
+    )
     assert result.rows == 4
     other = AsyncSession(async_session.bind)
     try:

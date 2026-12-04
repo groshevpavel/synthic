@@ -26,12 +26,14 @@ class RandomSource:
     def _derived_seed(self) -> int | None:
         if self._seed is None:
             return None
+
         return self._seed + self._worker_id
 
     def _get_rng(self) -> random.Random:
         rng = getattr(self._local, "rng", None)
         if isinstance(rng, random.Random):
             return rng
+
         created = random.Random(self._derived_seed())
         self._local.rng = created
         return created

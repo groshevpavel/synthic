@@ -27,7 +27,9 @@ class TestGeneratorPersist:
             price: Annotated[float, Field(provider="pyfloat")]
             category_id: Annotated[int, Field(provider="pyint")]
 
-        ProductGen(how_many=100, seed=42).save(session, strategy="bulk", batch_size=25)
+        ProductGen(how_many=100, seed=42).save(
+            session, strategy="bulk", batch_size=25
+        )
         assert session.query(Product).count() == 100
 
     def test_copy_insert(self, session):
@@ -38,7 +40,9 @@ class TestGeneratorPersist:
             price: Annotated[float, Field(provider="pyfloat")]
             category_id: Annotated[int, Field(provider="pyint")]
 
-        ProductGen(how_many=5, seed=42).save(session, strategy="copy", batch_size=2)
+        ProductGen(how_many=5, seed=42).save(
+            session, strategy="copy", batch_size=2
+        )
         assert session.query(Product).count() == 5
 
     def test_dry_run_inserts_nothing(self, session, caplog):

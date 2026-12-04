@@ -1,6 +1,8 @@
 """Shared SQLAlchemy models. Live database fixtures live under tests/integration."""
 
-from sqlalchemy import Column, Float, ForeignKey, Integer, String
+from typing import Any, ClassVar
+
+from sqlalchemy import ARRAY, Column, Date, Float, ForeignKey, Integer, String
 from sqlalchemy.orm import declarative_base
 
 Base = declarative_base()
@@ -40,3 +42,12 @@ class Product(Base):
     price = Column(Float)
     # No FK: generators under test emit random ints for this column.
     category_id = Column(Integer)
+
+
+class DmNote(Base):
+    __tablename__ = "test_notes"
+    __table_args__: ClassVar[dict[str, Any]] = {"schema": "dm"}
+
+    id = Column(Integer, primary_key=True)
+    tags = Column(ARRAY(String))
+    born = Column(Date)

@@ -17,12 +17,19 @@ class CallableStrategy:
         del column
         return meta.mode == FieldMode.CALLABLE and meta.callable_fn is not None
 
-    def generate(self, meta: FieldMeta, column: Column[Any] | None, context: GenerationContext) -> Any:
+    def generate(
+        self,
+        meta: FieldMeta,
+        column: Column[Any] | None,
+        context: GenerationContext,
+    ) -> Any:
         del column
         fn = meta.callable_fn
         if fn is None:
             raise SynthicError(f"Callable missing for field {meta.name}")
+
         row = getattr(context, "row", {})
         if not isinstance(row, dict):
             row = {}
+
         return fn(context.owner, RowView(row))

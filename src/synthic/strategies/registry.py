@@ -46,8 +46,11 @@ class StrategyRegistry:
             BasicTypeStrategy(),
         ]
 
-    def get_strategy(self, meta: FieldMeta, column: Column[Any] | None) -> ValueStrategy:
+    def get_strategy(
+        self, meta: FieldMeta, column: Column[Any] | None
+    ) -> ValueStrategy:
         for strategy in self._strategies:
             if strategy.supports(meta, column):
                 return strategy
+
         raise SynthicError(f"No strategy found for field {meta.name}")

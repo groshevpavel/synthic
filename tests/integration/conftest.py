@@ -22,7 +22,7 @@ from collections.abc import AsyncIterator, Iterator
 from typing import Any
 
 import pytest
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
@@ -60,6 +60,8 @@ def pg_url() -> Iterator[str]:
 @pytest.fixture(scope="session")
 def engine(pg_url: str) -> Iterator[Engine]:
     engine = create_engine(pg_url)
+    with engine.begin() as connection:
+        connection.execute(text("CREATE SCHEMA IF NOT EXISTS dm"))
     Base.metadata.create_all(engine)
     yield engine
     Base.metadata.drop_all(engine)
@@ -95,7 +97,9 @@ def async_pg_url(pg_url: str) -> str:
 
 
 @pytest.fixture
-async def async_session(engine: Engine, async_pg_url: str) -> AsyncIterator[Any]:
+async def async_session(
+    engine: Engine, async_pg_url: str
+) -> AsyncIterator[Any]:
     from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
     del engine

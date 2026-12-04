@@ -15,6 +15,7 @@
 | TD-28 | `python_type` у кастомного TypeDecorator может бросить `NotImplementedError` | INFO ревью фазы 3, edge case | по месту |
 | TD-29 | `generate_row` пишет в `_values` и `context.row` — это один dict | INFO ревью фазы 3, поведение верное | по месту |
 | TD-30 | `generate_row()` / `generate_model()` с `AsyncSession` на генераторе, но без `save()`, не предзагружает `Ref`: sync-путь отбрасывает async-сессию | INFO ревью фазы 4; рабочий путь — `await gen.save(async_session)` | по месту |
+| TD-32 | Codegen: одиночный PK над `Enum` эмитится bare-аннотацией (значение из домена enum) — без `unique=True` | фаза 6: строковый PK-enum с малым доменом может дать коллизию при большом `how_many`; типичные int/string/UUID PK закрыты `unique=True` | по месту |
 
 ## Закрыто в фазе 5
 

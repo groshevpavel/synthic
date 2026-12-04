@@ -38,7 +38,9 @@ def test_orm_save_without_commit_rolls_back(session, engine) -> None:
 
 
 def test_orm_save_commit_true_persists(session, engine) -> None:
-    result = _UserGen(how_many=3, seed=2).save(session, strategy="orm", commit=True)
+    result = _UserGen(how_many=3, seed=2).save(
+        session, strategy="orm", commit=True
+    )
     assert result.rows == 3
     assert _count(engine, User) == 3
 
@@ -50,7 +52,9 @@ def test_bulk_save_without_commit_rolls_back(session, engine) -> None:
 
 
 def test_bulk_save_commit_true_persists(session, engine) -> None:
-    _ProductGen(how_many=4, seed=4).save(session, strategy="bulk", batch_size=2, commit=True)
+    _ProductGen(how_many=4, seed=4).save(
+        session, strategy="bulk", batch_size=2, commit=True
+    )
     assert _count(engine, Product) == 4
 
 
@@ -61,5 +65,7 @@ def test_copy_save_without_commit_rolls_back(session, engine) -> None:
 
 
 def test_copy_save_commit_true_persists(session, engine) -> None:
-    _ProductGen(how_many=5, seed=6).save(session, strategy="copy", batch_size=2, commit=True)
+    _ProductGen(how_many=5, seed=6).save(
+        session, strategy="copy", batch_size=2, commit=True
+    )
     assert _count(engine, Product) == 5

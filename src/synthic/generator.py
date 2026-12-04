@@ -15,11 +15,17 @@ from sqlalchemy.orm import Session
 from .context import GenerationContext
 from .exceptions import SynthicError, SynthicExhaustedError
 from .fields import FieldMeta
-from .markers import NULL
+from .markers import NULL, FieldMode
 from .random import RandomSource
 from .schema import GeneratorSchema, build_schema
 from .strategies import StrategyRegistry
-from .writers.base import AsyncWriter, GenerationResult, Writer, validate_write_options
+from .writers.base import (
+    AsyncWriter,
+    GenerationResult,
+    Writer,
+    WriteTarget,
+    validate_write_options,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -72,6 +78,7 @@ class Generator:
 
     def __exit__(self, *args: Any) -> None:
         """Cleanup resources."""
+
         pass
 
     def _get_fields_meta(self) -> dict[str, FieldMeta]:
@@ -79,19 +86,27 @@ class Generator:
             schema = self.__class__.__synthic_schema__
             self._fields_meta = schema.fields
             self._generation_order = list(schema.order)
+
         return self._fields_meta
 
     def _get_model_columns(self) -> dict[str, Column[Any]]:
         """Get SQLAlchemy model columns."""
+
         if self.__model__ is None:
             raise SynthicError("__model__ not defined")
 
-        return {col.name: col for col in self.__model__.__table__.columns}
+        return {
+            col.name: col
+            for col in self.__model__.__table__.columns
+        }  # fmt: skip
 
     def _ensure_context(self) -> GenerationContext:
         """Ensure generation context exists."""
+
         if self._context is None:
-            derived = None if self._seed is None else self._seed + self._worker_id
+            derived = (
+                None if self._seed is None else self._seed + self._worker_id
+            )
             self._context = GenerationContext(
                 session=self._session,
                 random=self._rng,
@@ -101,11 +116,23 @@ class Generator:
             )
             self._context.owner = self
             self._context.pk_name = self._pk_name
+
         return self._context
 
-    def _generate_field(self, name: str, meta: FieldMeta, column: Column[Any] | None) -> Any:
+    def _generate_field(
+        self, name: str, meta: FieldMeta, column: Column[Any] | None
+    ) -> Any:
         """Generate single field value using appropriate strategy."""
+
         context = self._ensure_context()
+        if (
+            meta.mode is not FieldMode.SELF_REF
+            and meta.nullable
+            and meta.null_probability > 0
+        ):
+            if context.random.random() < meta.null_probability:
+                return NULL
+
         strategy = self._strategy_registry.get_strategy(meta, column)
 
         try:
@@ -117,6 +144,7 @@ class Generator:
 
     def generate_row(self) -> dict[str, Any]:
         """Generate a single row with dependency resolution."""
+
         meta = self._get_fields_meta()
         context = self._ensure_context()
         self._values = {}
@@ -130,7 +158,6 @@ class Generator:
 
             column = model_cols[name]
             field_meta = meta.get(name, FieldMeta(name=name))
-
             if not column.nullable and field_meta.nullable:
                 from dataclasses import replace
 
@@ -143,17 +170,23 @@ class Generator:
             else:
                 context.row[name] = value
 
-            if getattr(column, "primary_key", False) and value is not NULL and value is not None:
+            if (
+                getattr(column, "primary_key", False)
+                and value is not NULL
+                and value is not None
+            ):
                 pending_keys.append((name, value))
 
         for name, value in pending_keys:
             self._generated_keys.setdefault(name, []).append(value)
 
         self._advance_refrigerators()
+
         return self._values.copy()
 
     def _advance_refrigerators(self) -> None:
         """Advance all refrigerator cursors."""
+
         if self._context is None:
             return
 
@@ -162,12 +195,17 @@ class Generator:
 
     def generate_model(self) -> Any:
         """Generate SQLAlchemy model instance."""
+
         data = self.generate_row()
 
         if self.__model__ is None:
             raise SynthicError("__model__ not defined")
 
-        clean_data = {k: v for k, v in data.items() if v is not NULL}
+        clean_data = {
+            k: v
+            for k, v in data.items()
+            if v is not NULL
+        }  # fmt: skip
 
         if self._dry_run:
             logger.info(f"[DRY-RUN] {self.__model__.__name__}: {clean_data}")
@@ -175,8 +213,11 @@ class Generator:
 
         return self.__model__(**clean_data)
 
-    def yield_models(self, count: int | None = None) -> TypingGenerator[Any, None, None]:
+    def yield_models(
+        self, count: int | None = None
+    ) -> TypingGenerator[Any, None, None]:
         """Lazy generator of models."""
+
         count = count or self._how_many
         for i in range(count):
             try:
@@ -226,6 +267,7 @@ class Generator:
 
         An ``AsyncSession`` returns a coroutine: ``await gen.save(async_session)``.
         """
+
         if isinstance(session, AsyncSession):
             return self._save_async(
                 session,
@@ -236,6 +278,7 @@ class Generator:
                 commit=commit,
                 checkpoint_every=checkpoint_every,
             )
+
         return self._save_sync(
             session,
             count=count,
@@ -260,23 +303,36 @@ class Generator:
         started = time.perf_counter()
         bind_run_session(self, session)
         prepare_save(self, dry_run=dry_run)
-        validate_write_options(commit=commit, checkpoint_every=checkpoint_every, batch_size=batch_size)
+        validate_write_options(
+            commit=commit,
+            checkpoint_every=checkpoint_every,
+            batch_size=batch_size,
+        )
 
         if self._dry_run:
-            rows = sum(1 for _ in self.yield_models(count))
-            return GenerationResult(rows=rows, batches=0, strategy=strategy, elapsed=time.perf_counter() - started)
+            rows = sum(
+                1
+                for _ in self.yield_models(count)
+            )  # fmt: skip
+            return GenerationResult(
+                rows=rows,
+                batches=0,
+                strategy=strategy,
+                elapsed=time.perf_counter() - started,
+            )
 
         writer = _sync_writer(strategy)
-        table, columns = write_target(self)
+        target = write_target(self)
         rows, batches = writer.write(
             session,
             self.yield_models(count),
-            table,
+            target.table,
             batch_size=batch_size,
             commit=commit,
             checkpoint_every=checkpoint_every,
-            columns=columns,
+            columns=target.columns,
         )
+
         return GenerationResult(
             rows=rows,
             batches=batches,
@@ -300,24 +356,37 @@ class Generator:
         started = time.perf_counter()
         bind_run_session(self, session)
         prepare_save(self, dry_run=dry_run)
-        validate_write_options(commit=commit, checkpoint_every=checkpoint_every, batch_size=batch_size)
+        validate_write_options(
+            commit=commit,
+            checkpoint_every=checkpoint_every,
+            batch_size=batch_size,
+        )
         await preload_refs(self, session)
 
         if self._dry_run:
-            rows = sum(1 for _ in self.yield_models(count))
-            return GenerationResult(rows=rows, batches=0, strategy=strategy, elapsed=time.perf_counter() - started)
+            rows = sum(
+                1
+                for _ in self.yield_models(count)
+            )  # fmt: skip
+            return GenerationResult(
+                rows=rows,
+                batches=0,
+                strategy=strategy,
+                elapsed=time.perf_counter() - started,
+            )
 
         writer = _async_writer(strategy)
-        table, columns = write_target(self)
+        target = write_target(self)
         rows, batches = await writer.write(
             session,
             self.yield_models(count),
-            table,
+            target.table,
             batch_size=batch_size,
             commit=commit,
             checkpoint_every=checkpoint_every,
-            columns=columns,
+            columns=target.columns,
         )
+
         return GenerationResult(
             rows=rows,
             batches=batches,
@@ -325,18 +394,26 @@ class Generator:
             elapsed=time.perf_counter() - started,
         )
 
-    def _write_target(self) -> tuple[Any, list[str]]:
+    def _write_target(self) -> WriteTarget:
         model_cls = self.__model__
         if model_cls is None:
             raise SynthicError("__model__ not defined")
+
         table = model_cls.__table__
         generated = set(self._get_fields_meta())
-        columns = [col.name for col in table.columns if col.name in generated or not col.primary_key]
-        return table, columns
+        columns = tuple(
+            col.name
+            for col in table.columns
+            if col.name in generated or not col.primary_key
+        )  # fmt: skip
+        return WriteTarget(table=table, columns=columns)
 
 
-def bind_run_session(generator: Generator, session: Session | AsyncSession) -> None:
+def bind_run_session(
+    generator: Generator, session: Session | AsyncSession
+) -> None:
     """Point this run at the session passed to save(), including Ref cursors."""
+
     generator._session = session
     context = generator._context
     if context is not None:
@@ -346,10 +423,11 @@ def bind_run_session(generator: Generator, session: Session | AsyncSession) -> N
 
 def prepare_save(generator: Generator, *, dry_run: bool) -> None:
     """Apply the dry-run flag without callers touching generator internals."""
+
     generator._dry_run = dry_run or generator._dry_run
 
 
-def write_target(generator: Generator) -> tuple[Any, list[str]]:
+def write_target(generator: Generator) -> WriteTarget:
     """Table and column list for the active writer."""
     return generator._write_target()
 

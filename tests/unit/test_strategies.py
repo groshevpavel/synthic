@@ -1,11 +1,13 @@
 """Tests for generation strategies."""
 
+from datetime import date, datetime
 from enum import Enum
 from unittest.mock import Mock
 
 import pytest
 from faker import Faker
 from faker.exceptions import UniquenessException
+from sqlalchemy import Column, Date, DateTime
 from sqlalchemy.types import Enum as SQLEnum
 
 from synthic.context import GenerationContext
@@ -62,13 +64,45 @@ class TestFakerStrategy:
 
     def test_generate_with_locale_builds_faker(self):
         strategy = FakerStrategy()
-        meta = FieldMeta(name="test", mode=FieldMode.FAKER, provider="name", locale="en_US")
-        ctx = GenerationContext(random=RandomSource(seed=1), faker=Faker(), seed=1)
+        meta = FieldMeta(
+            name="test", mode=FieldMode.FAKER, provider="name", locale="en_US"
+        )
+        ctx = GenerationContext(
+            random=RandomSource(seed=1), faker=Faker(), seed=1
+        )
         value = strategy.generate(meta, None, ctx)
         assert isinstance(value, str)
         assert value
-        again = GenerationContext(random=RandomSource(seed=1), faker=Faker(), seed=1)
+        again = GenerationContext(
+            random=RandomSource(seed=1), faker=Faker(), seed=1
+        )
         assert strategy.generate(meta, None, again) == value
+
+    def test_date_provider_returns_a_date_for_a_date_column(self):
+        strategy = FakerStrategy()
+        meta = FieldMeta(name="born", mode=FieldMode.FAKER, provider="date")
+        ctx = GenerationContext(
+            random=RandomSource(seed=1), faker=Faker(), seed=1
+        )
+        value = strategy.generate(meta, Column("born", Date()), ctx)
+        assert isinstance(value, date)
+
+    def test_datetime_string_provider_returns_datetime(self):
+        strategy = FakerStrategy()
+        meta = FieldMeta(name="created", mode=FieldMode.FAKER, provider="date")
+        ctx = GenerationContext(
+            random=RandomSource(seed=1), faker=Faker(), seed=1
+        )
+
+        def as_text():
+            return "2026-01-18 03:40:16"
+
+        ctx.faker_for = lambda locale: type(
+            "F", (), {"date": staticmethod(as_text)}
+        )()
+        value = strategy.generate(meta, Column("created", DateTime()), ctx)
+        assert isinstance(value, datetime)
+        assert value == datetime(2026, 1, 18, 3, 40, 16)
 
     def test_generate_requires_provider(self):
         strategy = FakerStrategy()
@@ -78,7 +112,9 @@ class TestFakerStrategy:
 
     def test_generate_unique_fallback(self):
         strategy = FakerStrategy()
-        meta = FieldMeta(name="test", mode=FieldMode.FAKER, provider="name", unique=True)
+        meta = FieldMeta(
+            name="test", mode=FieldMode.FAKER, provider="name", unique=True
+        )
         context = Mock()
         faker = Mock()
         faker.name.return_value = "Jane"
@@ -99,7 +135,11 @@ class TestStaticAndCallable:
 
     def test_callable_generate(self):
         strategy = CallableStrategy()
-        meta = FieldMeta(name="test", mode=FieldMode.CALLABLE, callable_fn=lambda owner, row: "from-fn")
+        meta = FieldMeta(
+            name="test",
+            mode=FieldMode.CALLABLE,
+            callable_fn=lambda owner, row: "from-fn",
+        )
         context = Mock()
         context.owner = object()
         context.row = {}
@@ -135,21 +175,49 @@ class TestEnumAndBasic:
     def test_basic_types(self):
         strategy = BasicTypeStrategy()
         context = Mock()
-        context.faker.pystr.return_value = "abcde"
-        context.random.randint.return_value = 9
-        context.random.random.return_value = 0.25
+        context.faker.word.return_value = "abcde"
+        context.faker.pyint.return_value = 9
+        context.faker.pyfloat.return_value = 1.5
+        context.faker.pybool.return_value = False
 
-        assert strategy.generate(FieldMeta(name="s", python_type=str), None, context) == "abcde"
-        assert strategy.generate(FieldMeta(name="i", python_type=int), None, context) == 9
-        assert strategy.generate(FieldMeta(name="f", python_type=float), None, context) == 250.0
-        assert strategy.generate(FieldMeta(name="b", python_type=bool), None, context) is False
-        assert strategy.generate(FieldMeta(name="x", python_type=object), None, context) is NULL
+        assert (
+            strategy.generate(
+                FieldMeta(name="s", python_type=str), None, context
+            )
+            == "abcde"
+        )
+        assert (
+            strategy.generate(
+                FieldMeta(name="i", python_type=int), None, context
+            )
+            == 9
+        )
+        assert (
+            strategy.generate(
+                FieldMeta(name="f", python_type=float), None, context
+            )
+            == 1.5
+        )
+        assert (
+            strategy.generate(
+                FieldMeta(name="b", python_type=bool), None, context
+            )
+            is False
+        )
+        assert (
+            strategy.generate(
+                FieldMeta(name="x", python_type=object), None, context
+            )
+            is NULL
+        )
 
 
 class TestSelfReferenceStrategy:
     def test_returns_previous_key(self):
         strategy = SelfReferenceStrategy()
-        meta = FieldMeta(name="parent_id", mode=FieldMode.SELF_REF, null_probability=0.0)
+        meta = FieldMeta(
+            name="parent_id", mode=FieldMode.SELF_REF, null_probability=0.0
+        )
         context = Mock()
         context.random.random.return_value = 0.99
         context.random.choice.side_effect = lambda seq: seq[0]
@@ -158,14 +226,18 @@ class TestSelfReferenceStrategy:
 
     def test_returns_null_when_probability_is_one(self):
         strategy = SelfReferenceStrategy()
-        meta = FieldMeta(name="parent_id", mode=FieldMode.SELF_REF, null_probability=1.0)
+        meta = FieldMeta(
+            name="parent_id", mode=FieldMode.SELF_REF, null_probability=1.0
+        )
         context = Mock()
         context.random.random.return_value = 0.0
         assert strategy.generate(meta, None, context) is NULL
 
     def test_returns_null_when_previous_empty(self):
         strategy = SelfReferenceStrategy()
-        meta = FieldMeta(name="parent_id", mode=FieldMode.SELF_REF, null_probability=0.0)
+        meta = FieldMeta(
+            name="parent_id", mode=FieldMode.SELF_REF, null_probability=0.0
+        )
         context = Mock()
         context.random.random.return_value = 0.99
         context.generated_values = {"parent_id": []}
@@ -175,7 +247,9 @@ class TestSelfReferenceStrategy:
 class TestRefrigeratorStrategy:
     def test_generate_requires_ref(self):
         strategy = RefrigeratorStrategy()
-        meta = FieldMeta(name="user_id", mode=FieldMode.REFRIGERATOR, ref_spec=None)
+        meta = FieldMeta(
+            name="user_id", mode=FieldMode.REFRIGERATOR, ref_spec=None
+        )
         with pytest.raises(SynthicError, match="missing"):
             strategy.generate(meta, None, Mock())
 

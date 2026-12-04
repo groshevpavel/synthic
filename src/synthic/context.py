@@ -31,7 +31,9 @@ class GenerationContext:
         self._default_faker = faker
         self._seed = seed
         self._faker_by_locale: dict[str | None, Faker] = {None: faker}
-        self.generated_values = {} if generated_values is None else generated_values
+        self.generated_values = (
+            {} if generated_values is None else generated_values
+        )
         self.refrigerator_cache: dict[Any, RowCursor] = {}
         self.row: dict[str, Any] = {}
         self.owner: Any = None
@@ -45,6 +47,7 @@ class GenerationContext:
         cached = self._faker_by_locale.get(locale)
         if cached is not None:
             return cached
+
         inst = Faker(locale)
         if self._seed is not None:
             inst.seed_instance(self._seed)

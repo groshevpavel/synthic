@@ -18,15 +18,23 @@ def _build(spec: dict[str, Any], faker: Any) -> dict[str, Any]:
             built[key] = _build(provider, faker)
         else:
             built[key] = getattr(faker, str(provider))()
+
     return built
 
 
 class JsonStrategy:
     def supports(self, meta: FieldMeta, column: Column[Any] | None) -> bool:
         del column
-        return meta.mode == FieldMode.JSON_BUILDER and meta.json_schema is not None
+        return (
+            meta.mode == FieldMode.JSON_BUILDER and meta.json_schema is not None
+        )
 
-    def generate(self, meta: FieldMeta, column: Column[Any] | None, context: GenerationContext) -> Any:
+    def generate(
+        self,
+        meta: FieldMeta,
+        column: Column[Any] | None,
+        context: GenerationContext,
+    ) -> Any:
         del column
         schema = meta.json_schema or {}
         return _build(schema, context.faker_for(meta.locale))

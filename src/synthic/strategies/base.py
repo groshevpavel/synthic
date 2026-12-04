@@ -16,5 +16,10 @@ class ValueStrategy(Protocol):
     def supports(self, meta: FieldMeta, column: Column[Any] | None) -> bool:
         """Return whether this strategy handles the field."""
 
-    def generate(self, meta: FieldMeta, column: Column[Any] | None, context: GenerationContext) -> Any:
+    def generate(
+        self,
+        meta: FieldMeta,
+        column: Column[Any] | None,
+        context: GenerationContext,
+    ) -> Any:
         """Return one value."""

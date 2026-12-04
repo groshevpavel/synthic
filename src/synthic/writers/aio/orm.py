@@ -27,16 +27,27 @@ class AsyncOrmWriter:
         rows = 0
         batches = 0
         since_cp = 0
-        for chunk in iter_chunks(models, batch_size=batch_size, commit=commit, checkpoint_every=checkpoint_every):
+        for chunk in iter_chunks(
+            models,
+            batch_size=batch_size,
+            commit=commit,
+            checkpoint_every=checkpoint_every,
+        ):
             for model in chunk:
                 session.add(model)
             await session.flush()
             rows += len(chunk)
             batches += 1
             since_cp += len(chunk)
-            if should_checkpoint(commit=commit, checkpoint_every=checkpoint_every, since_checkpoint=since_cp):
+            if should_checkpoint(
+                commit=commit,
+                checkpoint_every=checkpoint_every,
+                since_checkpoint=since_cp,
+            ):
                 await session.commit()
                 since_cp = 0
+
         if commit and since_cp > 0:
             await session.commit()
+
         return rows, batches

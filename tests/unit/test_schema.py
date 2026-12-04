@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date, datetime
 from typing import Annotated, ClassVar
 
 import pytest
@@ -19,6 +20,51 @@ def test_annotated_field_is_on_the_class_schema() -> None:
     meta = UserGen.__synthic_schema__.fields["name"]
     assert meta.provider == "name"
     assert UserGen.__synthic_schema__.order.index("name") == 0
+
+
+def test_bare_types_use_default_faker_providers() -> None:
+    from sqlalchemy import (
+        Boolean,
+        Column,
+        Date,
+        DateTime,
+        Float,
+        Integer,
+        String,
+    )
+    from sqlalchemy.orm import declarative_base
+
+    base = declarative_base()
+
+    class Record(base):
+        __tablename__ = "bare_provider_records"
+
+        id = Column(Integer, primary_key=True)
+        age = Column(Integer, nullable=False)
+        score = Column(Float, nullable=False)
+        ready = Column(Boolean, nullable=False)
+        label = Column(String(20), nullable=False)
+        created = Column(DateTime, nullable=False)
+        born = Column(Date, nullable=False)
+
+    class RecordGen(Generator):
+        __model__ = Record
+        age: int
+        score: float
+        ready: bool
+        label: str
+        created: datetime
+        born: date
+
+    row = RecordGen(how_many=1, seed=1).generate_row()
+    assert row["age"] == 2201
+    assert row["score"] == 33432.4801424265
+    assert row["ready"] is False
+    assert row["label"] == "listen"
+    assert isinstance(row["created"], datetime)
+    assert isinstance(row["born"], date)
+    again = RecordGen(how_many=1, seed=1).generate_row()
+    assert again == row
 
 
 def test_bare_annotation_generates_without_type_error() -> None:
@@ -58,7 +104,9 @@ def test_unknown_depends_on_is_config_error() -> None:
 
         class UserGen(Generator):
             __model__ = User
-            name: Annotated[str, Field(provider="name", depends_on=("missing",))]
+            name: Annotated[
+                str, Field(provider="name", depends_on=("missing",))
+            ]
 
 
 def test_cycle_is_config_error() -> None:

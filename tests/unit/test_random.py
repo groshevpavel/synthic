@@ -23,11 +23,19 @@ class TestRandomSource:
     def test_same_seed_and_worker_replay(self) -> None:
         left = RandomSource(seed=123, worker_id=0)
         right = RandomSource(seed=123, worker_id=0)
-        assert [left.randint(1, 1000) for _ in range(20)] == [right.randint(1, 1000) for _ in range(20)]
+        assert [left.randint(1, 1000) for _ in range(20)] == [
+            right.randint(1, 1000) for _ in range(20)
+        ]
 
     def test_worker_id_changes_stream(self) -> None:
-        zero = [RandomSource(seed=42, worker_id=0).randint(0, 10**9) for _ in range(8)]
-        one = [RandomSource(seed=42, worker_id=1).randint(0, 10**9) for _ in range(8)]
+        zero = [
+            RandomSource(seed=42, worker_id=0).randint(0, 10**9)
+            for _ in range(8)
+        ]
+        one = [
+            RandomSource(seed=42, worker_id=1).randint(0, 10**9)
+            for _ in range(8)
+        ]
         assert zero != one
 
     def test_stream_does_not_depend_on_thread_ident(self) -> None:

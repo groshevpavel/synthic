@@ -42,6 +42,7 @@ def __getattr__(name: str) -> Any:
     canonical = _ALIAS_TO_CANONICAL.get(name)
     if canonical is None:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
     warnings.warn(
         f"{name} is deprecated; use {canonical}",
         DeprecationWarning,

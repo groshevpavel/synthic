@@ -1,0 +1,45 @@
+---
+description: Blank lines mark a phase change in src/synthic function bodies
+globs: src/synthic/**/*.py
+alwaysApply: false
+---
+
+# Blank lines
+
+Скоуп: только `src/synthic/`. В `tests/` не применять. Одна пустая строка — смена логической фазы. Две подряд не ставить: `ruff format` их схлопывает. Автофикса нет.
+
+После закрывающих `"""` у функции, метода и класса — одна пустая строка перед телом. Ruff `D202` не включать: blank после docstring — требование проекта.
+
+```python
+def example() -> None:
+    """Краткое описание."""
+
+    do_work()
+```
+
+## Обязательно
+
+1. После составного блока верхнего уровня (`try` / `for` / `async for` / `with`) — пустая строка перед следующим statement, если функция на этом не заканчивается.
+2. После кластера early-exit guards (подряд `if …: raise|return|continue` без `else`) — пустая строка перед основной работой.
+3. Перед `return`, если до него уже был составной блок или две и более фазы. В тривиальном теле (`return` сразу после docstring или одного выражения) пустую строку не ставить.
+4. В длинном `for` — пустая строка между смысловыми подфазами итерации. После `for`, если дальше ещё код, пустая строка обязательна.
+
+```python
+for item in items:
+    if item is None:
+        raise SynthicError("missing")
+    if item.closed:
+        continue
+
+    prepared.append(item)
+
+save(prepared)
+```
+
+## Не разделять
+
+- цепочки однотипных guards;
+- связанные присваивания одной фазы;
+- ветки `if` / `elif` / `else` между собой (пустая строка только после всего `if`);
+- однострочные `if x: return` и `if x: raise`;
+- короткий `for` без смены смысла.

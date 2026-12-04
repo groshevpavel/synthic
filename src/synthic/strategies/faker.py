@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import Column
+from sqlalchemy import Column, Date, DateTime
 
 from ..context import GenerationContext
 from ..exceptions import SynthicError, SynthicExhaustedError
@@ -17,8 +18,12 @@ class FakerStrategy:
         del column
         return meta.mode == FieldMode.FAKER and meta.provider is not None
 
-    def generate(self, meta: FieldMeta, column: Column[Any] | None, context: GenerationContext) -> Any:
-        del column
+    def generate(
+        self,
+        meta: FieldMeta,
+        column: Column[Any] | None,
+        context: GenerationContext,
+    ) -> Any:
         from faker.exceptions import UniquenessException
 
         provider = meta.provider
@@ -30,7 +35,28 @@ class FakerStrategy:
         if meta.unique:
             try:
                 unique_fn = getattr(faker.unique, provider)
-                return unique_fn()
+                return _coerce_temporal(unique_fn(), column)
             except UniquenessException as exc:
-                raise SynthicExhaustedError(f"Unique values exhausted for field {meta.name}") from exc
-        return provider_fn()
+                raise SynthicExhaustedError(
+                    f"Unique values exhausted for field {meta.name}"
+                ) from exc
+
+        return _coerce_temporal(provider_fn(), column)
+
+
+def _coerce_temporal(value: Any, column: Column[Any] | None) -> Any:
+    if column is None or not isinstance(value, str):
+        return value
+
+    column_type = column.type
+    if isinstance(column_type, DateTime):
+        text = value.replace(" ", "T")
+        if len(text) == 10:
+            return datetime.combine(
+                date.fromisoformat(text), datetime.min.time()
+            )
+        return datetime.fromisoformat(text)
+    if isinstance(column_type, Date):
+        return date.fromisoformat(value[:10])
+
+    return value

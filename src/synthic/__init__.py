@@ -12,7 +12,16 @@ from .exceptions import (
     SynthicRuntimeError,
     SynthicTypeError,
 )
-from .fields import Field, FieldMeta, Ref, RowView, SelfRef, derived, field, self_reference
+from .fields import (
+    Field,
+    FieldMeta,
+    Ref,
+    RowView,
+    SelfRef,
+    derived,
+    field,
+    self_reference,
+)
 from .generator import Generator
 from .markers import NULL, FieldMode
 from .strategies import ValueStrategy, register_strategy

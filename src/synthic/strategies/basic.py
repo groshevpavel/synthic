@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import uuid
+from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy import Column
@@ -10,6 +12,16 @@ from ..context import GenerationContext
 from ..fields import FieldMeta
 from ..markers import NULL
 
+_BARE_PROVIDERS = {
+    int: "pyint",
+    float: "pyfloat",
+    bool: "pybool",
+    str: "word",
+    date: "date",
+    datetime: "date_time_this_year",
+    uuid.UUID: "uuid4",
+}
+
 
 def _column_python_type(column: Column[Any] | None) -> Any:
     if column is None:
@@ -17,20 +29,28 @@ def _column_python_type(column: Column[Any] | None) -> Any:
     return getattr(column.type, "python_type", None)
 
 
+def _provider_for(python_type: Any) -> str | None:
+    return _BARE_PROVIDERS.get(python_type)
+
+
 class BasicTypeStrategy:
     def supports(self, meta: FieldMeta, column: Column[Any] | None) -> bool:
         del meta, column
         return True
 
-    def generate(self, meta: FieldMeta, column: Column[Any] | None, context: GenerationContext) -> Any:
-        python_type = meta.python_type
-        column_type = _column_python_type(column)
-        if python_type is str or column_type is str:
-            return context.faker.pystr(min_chars=5, max_chars=20)
-        if python_type is int or column_type is int:
-            return context.random.randint(1, 1000000)
-        if python_type is float or column_type is float:
-            return context.random.random() * 1000
-        if python_type is bool or column_type is bool:
-            return context.random.random() > 0.5
-        return NULL
+    def generate(
+        self,
+        meta: FieldMeta,
+        column: Column[Any] | None,
+        context: GenerationContext,
+    ) -> Any:
+        provider = _provider_for(meta.python_type)
+        if provider is None:
+            provider = _provider_for(_column_python_type(column))
+        if provider is None:
+            return NULL
+
+        value = getattr(context.faker, provider)()
+        if provider == "date" and isinstance(value, str):
+            return date.fromisoformat(value[:10])
+        return value

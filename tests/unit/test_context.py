@@ -12,7 +12,9 @@ def _ctx(seed: int | None) -> GenerationContext:
     faker = Faker()
     if seed is not None:
         faker.seed_instance(seed)
-    return GenerationContext(random=RandomSource(seed=seed), faker=faker, seed=seed)
+    return GenerationContext(
+        random=RandomSource(seed=seed), faker=faker, seed=seed
+    )
 
 
 def test_faker_for_none_returns_default() -> None:

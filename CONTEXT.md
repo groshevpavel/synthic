@@ -58,6 +58,24 @@
 ruff=0, mypy strict=0 без `ignore_missing_imports` (`--all-extras`).
 TD-01, TD-10, TD-12, TD-14, TD-31 закрыты. Push не делали.
 
+Фаза 6 (CLI: codegen + run) — **одобрена владельцем 2026-09-24**. Граница
+продукта: только существующие SQLAlchemy-модели; reflection БД и Table-mode
+в ядре НЕ делаем (см. docs/ARCHITECTURE.md → «Инварианты идеи»). Скоуп и
+критерии выхода — там же, план фаз, строка «6. CLI». CI/GitHub-активности
+(push, тег v0.1.0, PyPI) — после фазы 6, отдельной командой владельца.
+
+Фаза 6 — **реализована, гейт зелёный (2026-12-04)**, коммит за мной. Пакет
+`src/synthic/cli/` (inspector / rules / emitter / run), entry point `synthic`.
+Live-проверка на внешних моделях `dwh_gtn_oro.dm` (см.
+`tmp/dwh_gtn_experiment/`, не коммитится) вскрыла и закрыла через TDD три gap:
+резолв FK без схемы по схеме referring-таблицы; одиночный не-autoincrement PK →
+`unique=True` и без NULL; UUID-колонка → `uuid4` + импорт `UUID`. Прогон: **244
+passed**, coverage **96.85%**, ruff=0, mypy strict=0, pre-commit оба stage
+зелёные (pyscn чист), `build`+`twine check` PASSED. Unit без Docker; integration
+(41) через testcontainers и live-orm/bulk/copy — на поднимаемом Docker Desktop.
+TD-32 (PK-enum без `unique`) — открытый edge case, заведён в TECHDEBT этим
+прогоном.
+
 ## Журнал фаз
 
 ### Фаза 2 — 2026-09-21

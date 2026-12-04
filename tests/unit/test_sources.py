@@ -8,7 +8,12 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 from sqlalchemy import Column, String
 
-from synthic.exceptions import SynthicConfigError, SynthicError, SynthicExhaustedError, SynthicRuntimeError
+from synthic.exceptions import (
+    SynthicConfigError,
+    SynthicError,
+    SynthicExhaustedError,
+    SynthicRuntimeError,
+)
 from synthic.sources.base import RowCursor
 from synthic.sources.query import base_select, sa_column, validate_streaming_key
 from synthic.sources.streaming import fetch_batch
@@ -30,7 +35,9 @@ def test_streaming_rejects_non_unique_key() -> None:
 def test_memory_does_not_validate_key() -> None:
     session = Mock()
     session.execute.return_value.all.return_value = []
-    cursor = RowCursor(columns=[User.email], mode="memory", session=session, how_many=1)
+    cursor = RowCursor(
+        columns=[User.email], mode="memory", session=session, how_many=1
+    )
     cursor.load()
     assert cursor._data == []
 
@@ -58,7 +65,13 @@ def test_streaming_how_many_stops_exactly() -> None:
         return result
 
     session.execute.side_effect = execute
-    cursor = RowCursor(columns=[User.id], mode="streaming", session=session, how_many=3, batch_size=2)
+    cursor = RowCursor(
+        columns=[User.id],
+        mode="streaming",
+        session=session,
+        how_many=3,
+        batch_size=2,
+    )
     cursor.load()
     got = [cursor.get_next()[0] for _ in range(3)]
     assert got == [1, 2, 3]
@@ -69,14 +82,18 @@ def test_streaming_how_many_stops_exactly() -> None:
 def test_streaming_empty_result_is_exhausted() -> None:
     session = Mock()
     session.execute.return_value.all.return_value = []
-    cursor = RowCursor(columns=[User.id], mode="streaming", session=session, how_many=4)
+    cursor = RowCursor(
+        columns=[User.id], mode="streaming", session=session, how_many=4
+    )
     cursor.load()
     with pytest.raises(SynthicExhaustedError):
         cursor.get_next()
 
 
 def test_unique_streaming_deduplicates() -> None:
-    cursor = RowCursor(columns=[User.id], mode="streaming", how_many=10, unique=True)
+    cursor = RowCursor(
+        columns=[User.id], mode="streaming", how_many=10, unique=True
+    )
     cursor._buffer = deque([(1,), (1,), (2,)])
     cursor._exhausted = True
     assert cursor.get_next() == (1,)
@@ -88,7 +105,9 @@ def test_unique_streaming_deduplicates() -> None:
 def test_exhausted_advance_fails_the_next_read() -> None:
     session = Mock()
     session.execute.return_value.all.return_value = [(1,)]
-    cursor = RowCursor(columns=[User.id], mode="streaming", session=session, how_many=1)
+    cursor = RowCursor(
+        columns=[User.id], mode="streaming", session=session, how_many=1
+    )
     cursor.load()
     assert cursor.get_value("id") == 1
     cursor.advance()
@@ -136,7 +155,9 @@ async def test_async_memory_unique_indexes_rows() -> None:
     result = Mock()
     result.all.return_value = [(1,), (2,)]
     session.execute.return_value = result
-    cursor = RowCursor(columns=[User.id], mode="memory", unique=True, how_many=10)
+    cursor = RowCursor(
+        columns=[User.id], mode="memory", unique=True, how_many=10
+    )
     await cursor.aload(session)
     assert cursor._data == [(1,), (2,)]
     assert cursor._available_indices == {0, 1}

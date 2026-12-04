@@ -89,7 +89,9 @@ class RowView(Mapping[str, Any]):
         return len(self._data)
 
 
-def derived(*, depends_on: list[str] | tuple[str, ...] | None = None) -> Callable[[Any], Any]:
+def derived(
+    *, depends_on: list[str] | tuple[str, ...] | None = None
+) -> Callable[[Any], Any]:
     """Mark a method as a computed column. Body is ``(self, row: RowView) -> value``."""
 
     deps = tuple(depends_on or ())
@@ -101,7 +103,9 @@ def derived(*, depends_on: list[str] | tuple[str, ...] | None = None) -> Callabl
     return decorator
 
 
-def _coerce_depends(depends_on: list[str] | tuple[str, ...] | None) -> tuple[str, ...]:
+def _coerce_depends(
+    depends_on: list[str] | tuple[str, ...] | None,
+) -> tuple[str, ...]:
     return tuple(depends_on or ())
 
 
@@ -120,8 +124,15 @@ def field(
 
     def decorator(fn_or_type: Any) -> Any:
         is_callable = callable(fn_or_type) and not isinstance(fn_or_type, type)
-        if is_callable and provider is None and geo_type is None and json_schema is None:
-            raise SynthicConfigError(f"{fn_or_type.__name__}: use @derived for computed fields")
+        if (
+            is_callable
+            and provider is None
+            and geo_type is None
+            and json_schema is None
+        ):
+            raise SynthicConfigError(
+                f"{fn_or_type.__name__}: use @derived for computed fields"
+            )
 
         warnings.warn(
             "field() is deprecated; use Annotated[..., Field(...)]",
@@ -131,7 +142,9 @@ def field(
         mode = FieldMode.FAKER if provider is not None else FieldMode.DEFAULT
         meta = FieldMeta(
             name=fn_or_type.__name__ if is_callable else "",
-            python_type=fn_or_type.__annotations__.get("return", str) if is_callable else fn_or_type,
+            python_type=fn_or_type.__annotations__.get("return", str)
+            if is_callable
+            else fn_or_type,
             mode=mode,
             provider=provider,
             unique=unique,
@@ -146,6 +159,7 @@ def field(
         if is_callable:
             fn_or_type.__synthic_field__ = meta
             return fn_or_type
+
         return meta
 
     return decorator
@@ -160,7 +174,11 @@ def self_reference(null_probability: float = 0.3) -> Callable[[Any], Any]:
             DeprecationWarning,
             stacklevel=2,
         )
-        meta = fn.__synthic_field__ if hasattr(fn, "__synthic_field__") else FieldMeta(name=fn.__name__)
+        meta = (
+            fn.__synthic_field__
+            if hasattr(fn, "__synthic_field__")
+            else FieldMeta(name=fn.__name__)
+        )
         fn.__synthic_field__ = replace(
             meta,
             mode=FieldMode.SELF_REF,

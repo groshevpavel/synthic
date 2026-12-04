@@ -19,6 +19,22 @@ A high-performance synthetic data generator for PostgreSQL with support for comp
 - **Thread-Safe**: Concurrent generation with thread-local random state
 - **Type Safe**: Full mypy strict mode compatibility
 
+## CLI (experimental)
+
+`synthic codegen` reads mapped SQLAlchemy models and prints `Generator` classes. The command is experimental. It does not reflect a live database.
+
+```bash
+synthic codegen --models myapp.models --output generators.py
+```
+
+A bare `int`, `float`, `bool`, `str`, `datetime`, or `date` uses `pyint`, `pyfloat`, `pybool`, `word`, `date_time_this_year`, or `date`. Codegen writes that short form when the column is not nullable, not unique, and the provider was not guessed from the name. Nullable, unique, and guessed names stay in `Annotated`. Guessed Faker providers are marked `# TODO: review`. Review the file before running it. A foreign key pulls in the parent class from another module of the same registry. `--on-missing-parent warn` emits a plain field and a warning when that class is not imported; the default is an error. A single integer primary key is left for the database. Composite and non-integer primary keys are generated.
+
+`synthic run` executes those classes in foreign-key order. It flushes only, unless you pass `--commit`. `--how-many` is one count for every generator in the file. `copy` needs a psycopg2 URL (`postgresql://...`), not `postgresql+asyncpg://`.
+
+```bash
+synthic run generators.py --database-url postgresql://user:pass@localhost/db --how-many 10 --strategy orm
+```
+
 ## Installation
 
 ```bash

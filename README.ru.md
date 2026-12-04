@@ -18,6 +18,22 @@
 - **Потокобезопасность**: Конкурентная генерация с thread-local состоянием random
 - **Типобезопасность**: Полная совместимость с mypy strict mode
 
+## CLI (experimental)
+
+`synthic codegen` читает уже описанные SQLAlchemy-модели и печатает классы `Generator`. Команда экспериментальная. Живую БД она не отражает.
+
+```bash
+synthic codegen --models myapp.models --output generators.py
+```
+
+Голые `int`, `float`, `bool`, `str`, `datetime` и `date` означают `pyint`, `pyfloat`, `pybool`, `word`, `date_time_this_year` и `date`. Codegen пишет такую короткую форму, если колонка не nullable, не unique и провайдер не угадан по имени. Nullable, unique и угаданные имена остаются в `Annotated`. Угаданные провайдеры Faker помечены `# TODO: review`. Файл нужно просмотреть перед запуском. Внешний ключ подтягивает класс родителя из другого модуля того же реестра. `--on-missing-parent warn` оставляет обычное поле и предупреждение, если этот класс не импортирован; по умолчанию это ошибка. Единственный целочисленный первичный ключ остаётся базе. Составные и нечисловые первичные ключи генерируются.
+
+`synthic run` исполняет эти классы в порядке внешних ключей. Без `--commit` только flush. `--how-many` — одно число на все генераторы в файле. `copy` требует URL psycopg2 (`postgresql://...`), не `postgresql+asyncpg://`.
+
+```bash
+synthic run generators.py --database-url postgresql://user:pass@localhost/db --how-many 10 --strategy orm
+```
+
 ## Установка
 
 ```bash

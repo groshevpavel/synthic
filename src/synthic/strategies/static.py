@@ -16,6 +16,11 @@ class StaticStrategy:
         del column
         return meta.static_value is not NULL
 
-    def generate(self, meta: FieldMeta, column: Column[Any] | None, context: GenerationContext) -> Any:
+    def generate(
+        self,
+        meta: FieldMeta,
+        column: Column[Any] | None,
+        context: GenerationContext,
+    ) -> Any:
         del column, context
         return meta.static_value

@@ -10,7 +10,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session
 from sqlalchemy.sql import Select
 
-from ..exceptions import SynthicError, SynthicExhaustedError, SynthicRuntimeError
+from ..exceptions import (
+    SynthicError,
+    SynthicExhaustedError,
+    SynthicRuntimeError,
+)
 from ..random import RandomSource
 from .query import column_key
 
@@ -36,8 +40,13 @@ class RowCursor:
         self._query = query
         self._rng = RandomSource(seed, worker_id=worker_id)
         self._columns = list(columns)
-        self._col_indexes = {column_key(column): index for index, column in enumerate(self._columns)}
-        self._key_column = column_key(self._columns[0]) if self._columns else None
+        self._col_indexes = {
+            column_key(column): index
+            for index, column in enumerate(self._columns)
+        }  # fmt: skip
+        self._key_column = (
+            column_key(self._columns[0]) if self._columns else None
+        )
         self._key_attr = self._columns[0] if self._columns else None
         self._data: list[tuple[Any, ...]] = []
         self._available_indices: set[int] = set()
@@ -80,12 +89,16 @@ class RowCursor:
             current = self.get_next()
         if col_name not in self._col_indexes:
             available = list(self._col_indexes.keys())
-            raise SynthicError(f"Unknown column: {col_name}. Available: {available}")
+            raise SynthicError(
+                f"Unknown column: {col_name}. Available: {available}"
+            )
+
         return current[self._col_indexes[col_name]]
 
     def advance(self) -> None:
         if not self._touched:
             return
+
         self._touched = False
         try:
             self.get_next()
@@ -101,6 +114,7 @@ class RowCursor:
     def _get_next_memory(self) -> tuple[Any, ...]:
         if not self._data:
             raise SynthicRuntimeError("Data not loaded")
+
         if self._unique_only:
             if not self._available_indices:
                 raise SynthicExhaustedError("All unique records used")
@@ -109,6 +123,7 @@ class RowCursor:
             self._current = self._data[index]
         else:
             self._current = self._rng.choice(self._data)
+
         return self._current
 
     def _get_next_streaming(self) -> tuple[Any, ...]:
@@ -118,8 +133,10 @@ class RowCursor:
             fetch_batch(self)
         if not self._buffer:
             raise SynthicExhaustedError("Stream exhausted")
+
         if self._unique_only:
             return self._get_unique_streaming()
+
         self._current = self._buffer.popleft()
         return self._current
 
@@ -139,15 +156,19 @@ class RowCursor:
                 return row
             attempts += 1
             if attempts >= 100:
-                raise SynthicExhaustedError(f"Cannot find unique record after {attempts} attempts")
+                raise SynthicExhaustedError(
+                    f"Cannot find unique record after {attempts} attempts"
+                )
         raise SynthicExhaustedError("No more unique records")
 
     def _require_key(self) -> str:
         if self._key_column is None:
             raise SynthicError("Key column required for streaming mode")
+
         return self._key_column
 
     def _require_session(self) -> Session:
         if self._session is None:
             raise SynthicRuntimeError("Database session not set")
+
         return self._session

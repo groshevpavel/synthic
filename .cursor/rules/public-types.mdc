@@ -1,0 +1,34 @@
+---
+description: Named types on new public signatures; type statement, not TypeAlias
+globs: "**/*.py"
+alwaysApply: false
+---
+
+# Public types
+
+Applies to new and touched public signatures (`synthic.__all__`) and to `write_target`. Do not retrofit other existing helpers.
+
+Use the `type` statement. `X: TypeAlias = ...` fails ruff `UP040`.
+
+A public return with two or more different meanings is a frozen dataclass or a named alias. A `Literal` tag on a tuple counts as a name. An unlabeled `tuple[str, str | None]` does not.
+
+```python
+# GOOD
+type PlaceName = str
+
+@dataclass(frozen=True)
+class Place:
+    name: PlaceName
+    region: str | None
+
+# BAD — public signature hides two meanings
+def lookup(...) -> tuple[str, str | None]: ...
+```
+
+`write_target` returns `WriteTarget` with `table` and `columns`. Do not return `tuple[Any, list[str]]`.
+
+Leave these as they are:
+
+- `tuple[int, int]` for internal `rows, batches`. The public name is `GenerationResult`.
+- `tuple[Any, ...]` for a database row of variable width.
+- Plain `int` for counts, ranks, and flags. Do not alias every integer.

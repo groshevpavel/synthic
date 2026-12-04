@@ -16,7 +16,10 @@ def _item_type(column: Column[Any] | None, meta: FieldMeta) -> Any:
         item = getattr(column.type, "item_type", None)
         if item is not None:
             return getattr(item, "python_type", str)
-    return meta.python_type if meta.python_type in {str, int, float, bool} else str
+
+    return (
+        meta.python_type if meta.python_type in {str, int, float, bool} else str
+    )
 
 
 class ArrayStrategy:
@@ -24,7 +27,12 @@ class ArrayStrategy:
         del column
         return meta.mode == FieldMode.ARRAY
 
-    def generate(self, meta: FieldMeta, column: Column[Any] | None, context: GenerationContext) -> Any:
+    def generate(
+        self,
+        meta: FieldMeta,
+        column: Column[Any] | None,
+        context: GenerationContext,
+    ) -> Any:
         length = meta.array_length if meta.array_length is not None else 1
         item = _item_type(column, meta)
         values: list[Any] = []
@@ -37,4 +45,5 @@ class ArrayStrategy:
                 values.append(context.random.random() > 0.5)
             else:
                 values.append(context.faker.pystr(min_chars=3, max_chars=8))
+
         return values

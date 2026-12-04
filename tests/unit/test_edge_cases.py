@@ -39,7 +39,10 @@ class TestSelfReference:
 
         categories = list(CategoryGen(how_many=10, seed=42).yield_models())
         assert len(categories) == 10
-        assert all(isinstance(category.name, str) and category.name for category in categories)
+        assert all(
+            isinstance(category.name, str) and category.name
+            for category in categories
+        )
 
 
 class TestUniqueFaker:

@@ -28,7 +28,9 @@ class _DirtyUserGen(Generator):
 
 
 def test_copy_roundtrip_dirty_values(session) -> None:
-    result = _DirtyUserGen(how_many=1, seed=1).save(session, strategy="copy", commit=True)
+    result = _DirtyUserGen(how_many=1, seed=1).save(
+        session, strategy="copy", commit=True
+    )
     assert result.rows == 1
     loaded = session.query(User).one()
     assert loaded.name == _DIRTY_NAME
@@ -37,7 +39,9 @@ def test_copy_roundtrip_dirty_values(session) -> None:
 
 
 def test_copy_batch_boundaries(session) -> None:
-    result = _DirtyUserGen(how_many=5, seed=1).save(session, strategy="copy", batch_size=2, commit=True)
+    result = _DirtyUserGen(how_many=5, seed=1).save(
+        session, strategy="copy", batch_size=2, commit=True
+    )
     assert result.rows == 5
     assert result.batches == 3
     assert session.query(User).count() == 5

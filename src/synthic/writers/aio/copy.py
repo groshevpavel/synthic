@@ -24,6 +24,7 @@ async def _asyncpg_connection(session: AsyncSession) -> Any:
     driver = getattr(raw, "driver_connection", None)
     if driver is None or not hasattr(driver, "copy_to_table"):
         raise SynthicError("COPY strategy requires an asyncpg connection")
+
     return driver
 
 
@@ -44,14 +45,27 @@ class AsyncCopyWriter:
         batches = 0
         since_cp = 0
         col_list = list(columns)
-        for chunk in iter_chunks(models, batch_size=batch_size, commit=commit, checkpoint_every=checkpoint_every):
+        column_objects = [
+            table.c[name]
+            for name in col_list
+        ]  # fmt: skip
+        for chunk in iter_chunks(
+            models,
+            batch_size=batch_size,
+            commit=commit,
+            checkpoint_every=checkpoint_every,
+        ):
             buffer = io.StringIO()
             for model in chunk:
-                values = [getattr(model, col, None) for col in col_list]
-                buffer.write(format_copy_row(values) + "\n")
+                values = [
+                    getattr(model, col, None)
+                    for col in col_list
+                ]  # fmt: skip
+                buffer.write(format_copy_row(values, column_objects) + "\n")
             payload = io.BytesIO(buffer.getvalue().encode("utf-8"))
             await driver.copy_to_table(
                 table.name,
+                schema_name=table.schema,
                 source=payload,
                 columns=col_list,
                 format="text",
@@ -59,9 +73,15 @@ class AsyncCopyWriter:
             rows += len(chunk)
             batches += 1
             since_cp += len(chunk)
-            if should_checkpoint(commit=commit, checkpoint_every=checkpoint_every, since_checkpoint=since_cp):
+            if should_checkpoint(
+                commit=commit,
+                checkpoint_every=checkpoint_every,
+                since_checkpoint=since_cp,
+            ):
                 await session.commit()
                 since_cp = 0
+
         if commit and since_cp > 0:
             await session.commit()
+
         return rows, batches

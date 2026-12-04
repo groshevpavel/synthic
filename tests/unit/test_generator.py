@@ -6,8 +6,13 @@ from unittest.mock import Mock
 import pytest
 
 from synthic import Field, Generator
-from synthic.exceptions import SynthicConfigError, SynthicError, SynthicExhaustedError
+from synthic.exceptions import (
+    SynthicConfigError,
+    SynthicError,
+    SynthicExhaustedError,
+)
 from synthic.fields import FieldMeta
+from synthic.generator import write_target
 from tests.conftest import User
 
 
@@ -27,8 +32,12 @@ class TestGenerator:
 
             class BadGen(Generator):
                 __model__ = User
-                name: Annotated[str, Field(provider="name", depends_on=("email",))]
-                email: Annotated[str, Field(provider="email", depends_on=("name",))]
+                name: Annotated[
+                    str, Field(provider="name", depends_on=("email",))
+                ]
+                email: Annotated[
+                    str, Field(provider="email", depends_on=("name",))
+                ]
 
     def test_sort_fields_orders_dependencies_first(self):
         class OrderedGen(Generator):
@@ -40,7 +49,9 @@ class TestGenerator:
         gen = OrderedGen()
         gen._get_fields_meta()
         assert gen._generation_order is not None
-        assert gen._generation_order.index("name") < gen._generation_order.index("email")
+        assert gen._generation_order.index(
+            "name"
+        ) < gen._generation_order.index("email")
 
     def test_circular_dependency_on_class_fields(self):
         with pytest.raises(SynthicConfigError, match="[Cc]ircular"):
@@ -48,8 +59,12 @@ class TestGenerator:
             class BadGen(Generator):
                 __model__ = User
 
-                name: Annotated[str, Field(provider="name", depends_on=("email",))]
-                email: Annotated[str, Field(provider="email", depends_on=("name",))]
+                name: Annotated[
+                    str, Field(provider="name", depends_on=("email",))
+                ]
+                email: Annotated[
+                    str, Field(provider="email", depends_on=("name",))
+                ]
 
     def test_generate_model_with_faker(self):
         class FakerUserGen(Generator):
@@ -148,7 +163,9 @@ class TestGenerator:
     def test_generate_field_logs_and_reraises(self):
         gen = Generator()
         gen._strategy_registry = Mock()
-        gen._strategy_registry.get_strategy.return_value.generate.side_effect = RuntimeError("boom")
+        gen._strategy_registry.get_strategy.return_value.generate.side_effect = RuntimeError(
+            "boom"
+        )
         with pytest.raises(RuntimeError, match="boom"):
             gen._generate_field("name", FieldMeta(name="name"), None)
 
@@ -177,3 +194,13 @@ class TestGenerator:
             email: Annotated[str, Field(provider="email")]
 
         assert set(UserGen.__synthic_schema__.order) >= {"name", "email"}
+
+    def test_write_target_names_table_and_columns(self):
+        class UserGen(Generator):
+            __model__ = User
+            name: Annotated[str, Field(provider="name")]
+            email: Annotated[str, Field(provider="email")]
+
+        target = write_target(UserGen(how_many=1, seed=1))
+        assert target.table is User.__table__
+        assert target.columns == ("name", "email", "age")
