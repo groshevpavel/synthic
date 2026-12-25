@@ -12,7 +12,7 @@ jobs:
       fail-fast: false
       matrix:
         python: ["3.10", "3.13"]
-        sqlalchemy: ["2.0.0", "latest"]
+        sqlalchemy: ["2.0.36", "latest"]
     services:
       postgres:
         image: postgis/postgis:15-3.3
@@ -37,9 +37,9 @@ jobs:
           python-version: ${{ matrix.python }}
       - name: Install
         run: uv sync --all-extras --group dev --python ${{ matrix.python }}
-      - name: Pin SQLAlchemy 2.0.0
-        if: matrix.sqlalchemy == '2.0.0'
-        run: uv pip install "sqlalchemy==2.0.0"
+      - name: Pin SQLAlchemy 2.0.36
+        if: matrix.sqlalchemy == '2.0.36'
+        run: uv pip install "sqlalchemy==2.0.36"
       - name: Upgrade SQLAlchemy to the latest 2.x
         if: matrix.sqlalchemy == 'latest'
         run: uv pip install -U "sqlalchemy>=2.0,<3"

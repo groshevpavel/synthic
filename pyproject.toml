@@ -25,13 +25,13 @@ classifiers = [
 ]
 
 dependencies = [
-    "sqlalchemy>=2.0.0",
+    "sqlalchemy>=2.0.36",
     "faker>=18.0.0",
 ]
 
 [project.optional-dependencies]
 postgres = ["psycopg2-binary>=2.9.0", "geoalchemy2>=0.14.0", "shapely>=2.0.0"]
-async = ["sqlalchemy[asyncio]>=2.0.0", "asyncpg>=0.28.0"]
+async = ["sqlalchemy[asyncio]>=2.0.36", "asyncpg>=0.28.0"]
 
 [dependency-groups]
 dev = [

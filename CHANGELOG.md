@@ -9,6 +9,10 @@
 - Experimental `synthic run FILE --database-url URL` executes those classes in foreign-key order. The default is flush only; `--commit` persists.
 - `Field(nullable=True, null_probability=...)` emits NULL before the provider. The roll uses the seeded random source. `0.0` never emits NULL. Codegen sets `null_probability=0.1` on nullable columns. Self-references keep their own null rule.
 
+### Changed
+
+- The minimum SQLAlchemy version is now 2.0.36: the first release that supports Python 3.13, and the CI matrix tests that floor on both Pythons. Codegen uses `Table.autoincrement_column`, public since well before 2.0.36 but missing in 2.0.0.
+
 ### Fixed
 
 - Codegen resolves a foreign key whose target string omits the schema against the referring table's schema, so a schema-qualified table's `survey_name`-style foreign key becomes `Ref` instead of a false "model that is not imported".
